@@ -50,6 +50,7 @@ def serialize_cart_item(product, quantity, request=None):
         "product": product_data,
         "quantity": quantity,
         "line_total": format_price(line_total),
+        "line_discount": format_price((money(product_data["old_price"]) - price) * quantity) if product_data["old_price"] else "0.00",
         "weight_kg": decimal_value(unit_weight),
         "volume_m3": decimal_value(unit_volume),
         "line_weight_kg": decimal_value(line_weight),
@@ -74,6 +75,7 @@ def get_cart_context(request):
         "cart_quantities": {item["id"]: item["quantity"] for item in cart["items"]},
         "cart_count": cart["count"],
         "cart_total": cart["total"],
+        "cart_discount": cart["discount"],
         "cart_weight_kg": cart["total_weight_kg"],
         "cart_volume_m3": cart["total_volume_m3"],
         "checkout_initial": get_checkout_initial(request),
@@ -87,6 +89,7 @@ def cart_payload(request):
         "items": items,
         "count": sum(item["quantity"] for item in items),
         "total": format_price(sum(money(item["line_total"]) for item in items)),
+        "discount": format_price(sum(money(item["line_discount"]) for item in items)),
         "total_weight_kg": decimal_value(cart_metric_total(items, "line_weight_kg")),
         "total_volume_m3": decimal_value(cart_metric_total(items, "line_volume_m3")),
     }

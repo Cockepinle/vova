@@ -20,6 +20,12 @@ def get_item(value, key):
 
 
 @register.filter
+def group_drawer_number(value):
+    integer, point, fraction = str(value).partition(".")
+    return re.sub(r"(?<=\d)(?=(?:\d{3})+$)", " ", integer) + point + fraction
+
+
+@register.filter
 def phone_href(value):
     phone = re.sub(r"[^\d+]", "", str(value or ""))
 

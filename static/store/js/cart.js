@@ -2,6 +2,11 @@ const drawer = document.querySelector(".cart-drawer");
 const cartItems = drawer.querySelector(".cart-items");
 const cartTitleCount = drawer.querySelector(".cart-panel-header span");
 const cartTotal = drawer.querySelector(".cart-total strong");
+const cartFooter = drawer.querySelector(".cart-panel-footer");
+const cartSummaryCount = drawer.querySelector("[data-cart-summary-count]");
+const cartDiscount = drawer.querySelector("[data-cart-discount]");
+const cartCard = drawer.querySelector("[data-cart-card]");
+const cartEmpty = drawer.querySelector("[data-cart-empty]");
 const cartWeight = drawer.querySelector("[data-cart-weight]");
 const cartVolume = drawer.querySelector("[data-cart-volume]");
 const cartBulkActions = drawer.querySelector(".cart-bulk-actions");
@@ -110,15 +115,6 @@ function applyCartMutation(cart, options) {
 drawer.querySelectorAll(".cart-item").forEach((item) => {
   cartProductQuantities[item.dataset.productId] = Number(item.querySelector(".cart-quantity span").textContent);
 });
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function normalizeQuantityValue(value, minimum = 1, step = 1) {
   minimum = Math.max(1, Math.floor(Number(minimum) || 1));
@@ -321,6 +317,32 @@ function isProductFavorite(productId) {
   return Boolean(document.querySelector(`[data-product-id="${productId}"] .favorite-button.is-active`));
 }
 
+function groupDrawerNumber(value) {
+  const [integer, fraction] = String(value).split(".");
+  return integer.replace(/\B(?=(\d{3})+$)/g, " ") + (fraction === undefined ? "" : "." + fraction);
+}
+
+function updateDrawerProduct(card, product) {
+  card.dataset.productId = product.id;
+  card.dataset.product = JSON.stringify(product);
+  card.querySelector(".drawer-product-photo").src = product.image;
+  const variant = card.querySelector("[data-drawer-variant]");
+  variant.hidden = !product.variant_name;
+  variant.querySelector("span").textContent = product.variant_name || "";
+  card.querySelector("[data-drawer-specs]").replaceChildren(...product.drawer_specs.map(([label, value]) => {
+    const spec = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = label;
+    spec.append(name, " " + value);
+    return spec;
+  }));
+  const oldPrice = card.querySelector("[data-drawer-old-price]");
+  oldPrice.hidden = !product.old_price;
+  oldPrice.textContent = product.old_price ? groupDrawerNumber(product.old_price) + " ₽" : "";
+  card.querySelector("[data-drawer-price]").textContent = groupDrawerNumber(product.price) + " ₽";
+  card.querySelector("[data-drawer-unit]").textContent = "/ " + product.unit;
+}
+
 function renderCart(cart, {saveDraft = true} = {}) {
   cartLastSync = Date.now();
   const snapshot = JSON.stringify(cart);
@@ -328,8 +350,12 @@ function renderCart(cart, {saveDraft = true} = {}) {
   cartSnapshot = snapshot;
   const selected = new Set([...cartItems.querySelectorAll(".cart-select-item:checked")]
     .map(input => input.closest(".cart-item").dataset.productId));
-  cartTitleCount.textContent = `(${cart.count})`;
-  cartTotal.textContent = `${cart.total} ₽`;
+  cartTitleCount.textContent = `(${groupDrawerNumber(cart.count)})`;
+  cartTotal.textContent = `${groupDrawerNumber(cart.total)} ₽`;
+  cartFooter.hidden = !cart.items.length;
+  cartSummaryCount.textContent = groupDrawerNumber(cart.count);
+  cartDiscount.hidden = !Number(cart.discount);
+  cartDiscount.querySelector("strong").textContent = `${groupDrawerNumber(cart.discount)} ₽`;
   const checkoutTotal = checkoutDrawer?.querySelector("[data-checkout-total]");
   if (checkoutTotal) checkoutTotal.textContent = `${cart.total} ₽`;
   if (cartWeight) cartWeight.textContent = cart.total_weight_kg == null ? "Недостаточно данных" : `${cart.total_weight_kg} кг`;
@@ -338,56 +364,36 @@ function renderCart(cart, {saveDraft = true} = {}) {
   const mobileTotal = document.querySelector("[data-mobile-cart-total]");
   if (mobileTotal) {
     const [rubles, kopecks] = cart.total.split(".");
-    const groupedRubles = rubles.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    const groupedRubles = groupDrawerNumber(rubles);
     mobileTotal.textContent = groupedRubles + (kopecks && kopecks !== "00" ? "," + kopecks : "") + " ₽";
   }
   syncProductCards(cart);
 
   if (!cart.items.length) {
-    cartItems.innerHTML = '<div class="cart-empty-state"><p>Корзина пуста</p><a href="/catalog/">Перейти в каталог</a></div>';
+    cartItems.replaceChildren(cartEmpty.content.cloneNode(true));
     updateCartBulkState();
     return;
   }
 
-  const excludedSpecLabels = new Set(["Артикул", "Категория", "Наличие", "На складе", "Минимальный заказ", "НДС"]);
-  cartItems.innerHTML = cart.items
-    .map(
-      (item) => {
-        const specs = Array.isArray(item.product.specs)
-          ? item.product.specs.filter(([label]) => label && !excludedSpecLabels.has(label))
-          : [];
-        return `
-        <article class="cart-item" data-product-id="${escapeHtml(item.id)}" data-product='${escapeHtml(JSON.stringify(item.product))}'>
-          <label class="cart-select">
-            <input class="cart-select-item" type="checkbox" aria-label="Выбрать товар" ${selected.has(item.id) ? "checked" : ""}>
-          </label>
-          <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}">
-          <div class="cart-item-info">
-            <div class="cart-item-title">
-              <p class="cart-item-sku">${escapeHtml(item.sku || "Артикул не указан")}</p>
-              <h3>${escapeHtml(item.name)}</h3>
-            </div>
-            <button class="favorite-button cart-favorite ${isProductFavorite(item.id) ? "is-active" : ""}" type="button" aria-pressed="${isProductFavorite(item.id)}" aria-label="${isProductFavorite(item.id) ? "Убрать из избранного" : "Добавить в избранное"}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 0 1 12 6a5 5 0 0 1 7.5 6.6Z"/></svg>
-            </button>
-            <div class="cart-item-specs">${specs.map(([label, value]) => `<span><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</span>`).join("")}</div>
-            <small class="cart-unit-price">${escapeHtml(item.price)} ₽ / ${escapeHtml(item.unit)}</small>
-            <div class="cart-item-row">
-              <div class="quantity-control cart-quantity" aria-label="Количество">
-                <button class="quantity-minus" type="button" aria-label="Уменьшить количество" ${Number(item.quantity) <= Math.max(1, Number(item.min_quantity) || 1) ? "disabled" : ""}>−</button>
-                <span>${item.quantity}</span>
-                <button class="quantity-plus" type="button" aria-label="Увеличить количество">+</button>
-              </div>
-              <strong class="cart-line-total" data-price="${escapeHtml(item.price)}">${escapeHtml(item.line_total)} ₽</strong>
-            </div>
-            <small class="cart-min-quantity">Мин. заказ: ${item.min_quantity} ${escapeHtml(item.unit)} · шаг ${item.product.quantity_step}</small>
-          </div>
-          <button class="cart-remove" type="button" aria-label="Удалить">×</button>
-        </article>
-      `;
-      },
-    )
-    .join("");
+  cartItems.replaceChildren(...cart.items.map(item => {
+    const card = cartCard.content.firstElementChild.cloneNode(true);
+    updateDrawerProduct(card, item.product);
+    if (item.sku) card.querySelector(".drawer-product-sku").textContent = item.sku;
+    card.querySelector("h3").textContent = item.name;
+    card.querySelector(".cart-select-item").checked = selected.has(item.id);
+    const favorite = card.querySelector(".cart-favorite");
+    const active = isProductFavorite(item.id);
+    favorite.classList.toggle("is-active", active);
+    favorite.setAttribute("aria-pressed", String(active));
+    favorite.setAttribute("aria-label", active ? favorite.dataset.removeLabel : favorite.dataset.addLabel);
+    card.querySelector(".cart-quantity span").textContent = item.quantity;
+    card.querySelector(".quantity-minus").disabled = item.quantity <= item.min_quantity;
+    card.querySelector(".cart-line-total").textContent = groupDrawerNumber(item.line_total) + " ₽";
+    const [minimum, step] = card.querySelectorAll(".cart-min-quantity span");
+    minimum.textContent = item.min_quantity;
+    step.textContent = item.product.quantity_step;
+    return card;
+  }));
   updateCartBulkState();
   if (saveDraft && checkoutDrawer?.classList.contains("is-open") && window.isAuthenticated) {
     saveCheckoutDraft();

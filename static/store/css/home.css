@@ -989,81 +989,6 @@ svg {
   color: var(--muted);
 }
 
-.cart-item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 18px 64px 1fr 22px;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-  cursor: pointer;
-}
-
-.cart-select {
-  align-self: start;
-  padding-top: 22px;
-}
-
-.cart-item img {
-  width: 64px;
-  height: 64px;
-  object-fit: cover;
-}
-
-.cart-item-info {
-  display: grid;
-  grid-template-columns: 1fr 24px;
-  column-gap: 8px;
-}
-
-.cart-item-title {
-  min-width: 0;
-}
-
-.cart-item h3 {
-  margin: 0 0 5px;
-  font-size: 14px;
-  line-height: 1.25;
-  font-weight: 900;
-}
-
-.cart-item p {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.cart-item-row {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.cart-item-row strong {
-  font-size: 14px;
-  font-weight: 900;
-}
-
-.cart-favorite {
-  position: static;
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  align-self: start;
-  margin-top: -2px;
-  color: var(--muted);
-}
-
-.cart-item > .cart-remove {
-  grid-column: 4;
-  grid-row: 1;
-  justify-self: center;
-  align-self: start;
-}
-
 .cart-favorite svg {
   width: 21px;
   height: 21px;
@@ -1132,10 +1057,6 @@ svg {
   border: 1px solid var(--text);
   background: var(--surface);
   color: var(--text);
-}
-
-body.cart-open {
-  overflow: hidden;
 }
 
 .checkout-drawer {
@@ -1803,10 +1724,6 @@ body.lightbox-open {
   color: var(--danger);
 }
 
-body.drawer-open {
-  overflow: hidden;
-}
-
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
@@ -2096,27 +2013,6 @@ input:focus-visible {
   .cart-clear {
     width: 100%;
     min-height: 42px;
-  }
-
-  .cart-item {
-    grid-template-columns: 18px 58px 1fr 20px;
-    gap: 10px;
-  }
-
-  .cart-item img {
-    width: 58px;
-    height: 58px;
-  }
-
-  .cart-item-row {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .cart-quantity {
-    width: 112px;
-    height: 36px;
   }
 
   .cart-checkout,

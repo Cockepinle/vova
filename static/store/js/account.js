@@ -4,7 +4,6 @@ function closeStoreSideDrawers(except) {
     drawer.classList.remove("is-open");
     drawer.setAttribute("aria-hidden", "true");
   });
-  if (!except) document.body.classList.remove("drawer-open");
 }
 
 function openStoreSideDrawer(drawer) {
@@ -12,7 +11,6 @@ function openStoreSideDrawer(drawer) {
   window.closeCartDrawer?.();
   drawer.classList.add("is-open");
   drawer.setAttribute("aria-hidden", "false");
-  document.body.classList.add("drawer-open");
 }
 
 function openAccountDrawer(message) {
@@ -100,7 +98,6 @@ function openCookieModal() {
 
   modal.classList.add("is-open");
   modal.setAttribute("aria-hidden", "false");
-  document.body.classList.add("drawer-open");
 }
 
 function closeCookieModal() {
@@ -112,7 +109,6 @@ function closeCookieModal() {
 
   modal.classList.remove("is-open");
   modal.setAttribute("aria-hidden", "true");
-  document.body.classList.remove("drawer-open");
 }
 
 async function postJson(url, data) {

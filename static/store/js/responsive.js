@@ -9,11 +9,11 @@
     })).observe(element);
   }
   observeHeight(document.querySelector('.site-header'), '--site-header-height');
+  const mobile = matchMedia('(max-width: 720px), (max-width: 960px) and (max-height: 480px) and (pointer: coarse)');
   const nav = document.querySelector('.main-nav');
   if (nav) {
     nav.id = 'site-navigation';
     const toggle = document.querySelector('.mobile-menu-toggle');
-    const compact = matchMedia('(max-width: 720px)');
     const close = (restoreFocus = false) => {
       if (!nav.classList.contains('is-expanded')) return;
       nav.classList.remove('is-expanded');
@@ -36,7 +36,7 @@
       if (e.target.closest('.mobile-actions .mobile-action-button:not(.mobile-menu-toggle)') ||
           !e.target.closest('.site-header, .mobile-actions')) close();
     });
-    compact.addEventListener('change', () => close());
+    mobile.addEventListener('change', () => close());
   }
   const bar = document.querySelector('.mobile-actions');
   observeHeight(bar, '--mobile-actions-height');
@@ -44,13 +44,12 @@
   const overlays = [...document.querySelectorAll('.product-modal, .cart-drawer, .checkout-drawer, .side-drawer, .cookie-modal, .image-lightbox, .catalog-mobile-category-tree, .catalog-mobile-filter-panel, .catalog-mobile-sort-panel')];
   const cart = document.querySelector('.cart-drawer');
   const storeDrawers = new Set([cart, ...document.querySelectorAll('.side-drawer')].filter(Boolean));
-  const desktop = matchMedia('(min-width: 721px)');
+  const drawerStorageKey = 'store-desktop-panel';
   const navigationPanels = new Map(
     [...(bar?.querySelectorAll('button[data-store-panel]') || [])]
       .map(button => [document.getElementById(button.dataset.storePanel), button])
       .filter(([panel]) => panel)
   );
-  const mobile = matchMedia('(max-width: 720px)');
   let savedScroll;
   let stack = [];
   function syncOverlayScroll(locked) {
@@ -70,20 +69,27 @@
   const focusable = root => [...root.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].filter(el =>
     !el.disabled && el.tabIndex >= 0 && el.getClientRects().length && getComputedStyle(el).visibility === 'visible' &&
     !el.closest('[aria-hidden="true"], [inert], [data-close-catalog-panel].catalog-mobile-panel-backdrop'));
-  function sync() {
+  function sync(focusNew = true) {
     const opened = overlays.filter(el => el.classList.contains('is-open'));
     const newlyOpened = opened.filter(el => !stack.includes(el));
     const cartOpen = Boolean(cart && opened.includes(cart));
     const cartOnly = cartOpen && opened.length === 1;
     const navigationOnly = opened.length === 1 && navigationPanels.has(opened[0]);
     const storeDrawerOnly = opened.length === 1 && storeDrawers.has(opened[0]);
-    document.body.classList.toggle('overlay-active', opened.length > 0);
+    const activeDrawer = opened.find(el => storeDrawers.has(el));
+    const modalOpen = opened.some(el => mobile.matches || !storeDrawers.has(el));
+    document.body.classList.toggle('overlay-active', modalOpen);
     document.body.classList.toggle('store-drawer-open', storeDrawerOnly);
-    syncOverlayScroll(opened.some(el => !(desktop.matches && storeDrawers.has(el))));
+    document.body.classList.toggle('store-drawer-docked', !mobile.matches && Boolean(activeDrawer));
+    try {
+      if (!activeDrawer) sessionStorage.removeItem(drawerStorageKey);
+      else if (!mobile.matches) sessionStorage.setItem(drawerStorageKey, activeDrawer.id);
+    } catch {}
+    syncOverlayScroll(modalOpen);
     document.body.classList.toggle('cart-only-open', cartOnly);
     document.body.classList.toggle('store-panel-only-open', navigationOnly);
     for (const el of storeDrawers) {
-      el.querySelector('[role="dialog"]')?.setAttribute('aria-modal', String(!desktop.matches));
+      el.querySelector('[role="dialog"]')?.setAttribute('aria-modal', String(mobile.matches));
     }
     for (const [panel, button] of navigationPanels) {
       button.classList.toggle('is-active', navigationOnly && opened.includes(panel));
@@ -100,7 +106,7 @@
     for (const el of newlyOpened) {
       returnFocus.set(el, document.activeElement);
       stack.push(el);
-      (el.querySelector('.cart-close, .catalog-category-close') || focusable(el)[0] || el).focus({preventScroll: true});
+      if (focusNew) (el.querySelector('.cart-close, .catalog-category-close') || focusable(el)[0] || el).focus({preventScroll: true});
     }
   }
   mobile.addEventListener('change', sync);
@@ -113,13 +119,15 @@
   document.addEventListener('keydown', e => {
     const top = stack.at(-1);
     if (!top) return;
+    const docked = !mobile.matches && storeDrawers.has(top);
     if (e.key === 'Escape') {
+      if (docked && document.activeElement !== document.body && !top.contains(document.activeElement)) return;
       e.preventDefault(); e.stopImmediatePropagation();
       const close = top.querySelector('.modal-close, .cart-close, .checkout-close, .drawer-close, .cookie-close, .image-lightbox-close, .catalog-category-close, .catalog-panel-close, [data-close-catalog-panel]');
       if (top === cart) close?.focus({preventScroll: true});
       close?.click();
     }
-    if (e.key === 'Tab' && desktop.matches && storeDrawers.has(top)) return;
+    if (e.key === 'Tab' && docked) return;
     if (e.key === 'Tab') {
       const items = focusable(top);
       const includeBar = (navigationPanels.has(top) || top === cart) && mobile.matches &&
@@ -150,7 +158,16 @@
     document.addEventListener('focusin', keyboard);
     document.addEventListener('focusout', () => setTimeout(keyboard, 0));
   }
-  sync();
+  if (!mobile.matches) {
+    let savedDrawerId;
+    try { savedDrawerId = sessionStorage.getItem(drawerStorageKey); } catch {}
+    const savedDrawer = document.getElementById(savedDrawerId);
+    if (savedDrawer === cart && cart) window.openCartDrawer?.();
+    else if (storeDrawers.has(savedDrawer) && (savedDrawer.id !== 'favorites-drawer' || window.isAuthenticated)) {
+      openStoreSideDrawer(savedDrawer);
+    }
+  }
+  sync(false);
 })();
 
 // Enhance existing cards; the product payload remains the source of gallery images.
@@ -290,7 +307,8 @@
     let lastWheel = -Infinity;
     let lastStep = -Infinity;
     frame.addEventListener('wheel', event => {
-      if (!desktopPointer.matches || event.ctrlKey || event.shiftKey ||
+      if (!desktopPointer.matches || document.body.classList.contains('store-drawer-docked') ||
+          event.ctrlKey || event.shiftKey ||
           Math.abs(event.deltaX) >= Math.abs(event.deltaY) || !event.deltaY ||
           event.target.closest('button')) return;
       const now = performance.now();

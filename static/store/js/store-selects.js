@@ -108,7 +108,7 @@
       if (event.target === search && event.key === "Enter") event.preventDefault();
     });
     container.addEventListener("focusout", event => {
-      if (!container.contains(event.relatedTarget)) dropdown.open = false;
+      if (event.relatedTarget && !container.contains(event.relatedTarget)) dropdown.open = false;
     });
     search.addEventListener("input", renderOptions);
     select.addEventListener("change", render);
@@ -196,7 +196,7 @@
       }
     });
     dropdown.addEventListener("focusout", event => {
-      if (!dropdown.contains(event.relatedTarget)) dropdown.open = false;
+      if (event.relatedTarget && !dropdown.contains(event.relatedTarget)) dropdown.open = false;
     });
     select.addEventListener("change", sync);
     select.addEventListener("invalid", event => {

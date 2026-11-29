@@ -88,6 +88,10 @@
   const originalStatuses = new Map([...bulk.querySelectorAll(".status-select")].map(select => [select, select.value]));
   bulk.addEventListener("formdata", event => {
     const payload = event.formData;
+    payload.delete("ids");
+    for (const check of visibleChecks()) {
+      if (check.checked) payload.append("ids", check.value);
+    }
     payload.delete("category_ids");
     for (const [select, initial] of originalStatuses) {
       if (select.value !== initial) payload.append("category_ids", select.name.slice("status_".length));

@@ -470,6 +470,9 @@ def serialize_product(product, request=None):
     thumbs = list(dict.fromkeys(thumbs))
     main_image = main_image or (thumbs[0] if thumbs else static("store/images/no-photo.svg"))
 
+    price = resolve_product_price(product, request.user if request else None, customer_prices(request))
+    specs = product_specs(product)
+    drawer_excluded = {"Артикул", "Категория", "Наличие", "На складе", "Минимальный заказ", "НДС"}
     return {
         "id": str(product.id),
         "url": reverse("product_detail", args=[product.slug]),
@@ -496,13 +499,16 @@ def serialize_product(product, request=None):
         "media": [{"id": str(item.pk), "title": item.title, "url": item.file.url, "is_video": item.is_video} for item in media if item.file and not item.is_image],
         "name": product.name,
         "description": product.description,
-        "price": format_price(resolve_product_price(product, request.user if request else None, customer_prices(request))),
+        "price": format_price(price),
+        "old_price": format_price(product.old_price) if product.old_price is not None and product.old_price > price else "",
+        "variant_name": product.variant_group.name if product.variant_group_id else "",
         "unit": product.unit,
         "min_quantity": max(1, product.min_quantity),
         "quantity_step": max(1, product.quantity_step),
         "image": main_image,
         "thumbs": thumbs,
-        "specs": product_specs(product),
+        "specs": specs,
+        "drawer_specs": [(label, value) for label, value in specs if label and label not in drawer_excluded],
         "variants": product_variants(product, request),
     }
 

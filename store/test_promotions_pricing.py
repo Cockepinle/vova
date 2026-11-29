@@ -62,6 +62,27 @@ class PromotionsPricingTests(TestCase):
         self.assertEqual(Decimal(data["total_volume_m3"]), Decimal("0.300"))
         self.assertEqual(data["items"][0]["price"], "120.00")
 
+    def test_cart_displays_savings_without_changing_the_effective_price(self):
+        self.product.old_price = Decimal("150.00")
+        self.product.save(update_fields=["old_price"])
+        promotion = Promotion.objects.create(title="Цена недели")
+        promotion.products.add(self.product)
+        CartItem.objects.create(user=self.customer, product=self.product, quantity=3)
+        self.client.force_login(self.customer)
+
+        data = self.client.get(reverse("api_cart")).json()
+        self.assertEqual(data["items"][0]["product"]["old_price"], "150.00")
+        self.assertEqual(data["items"][0]["price"], "120.00")
+        self.assertEqual(data["discount"], "90.00")
+        self.assertEqual(data["total"], "360.00")
+
+        self.product.old_price = Decimal("100.00")
+        self.product.save(update_fields=["old_price"])
+        data = self.client.get(reverse("api_cart")).json()
+        self.assertEqual(data["items"][0]["product"]["old_price"], "")
+        self.assertEqual(data["discount"], "0.00")
+        self.assertEqual(data["total"], "360.00")
+
     def test_checkout_uses_server_price_and_delivery_values(self):
         CartItem.objects.create(user=self.customer, product=self.product, quantity=2)
         self.client.force_login(self.customer)

@@ -1,17 +1,11 @@
 {% load store_extras %}
-<article class="favorite-item" data-product-id="{{ product.id }}" data-product='{{ product|to_json }}'>
-  <img class="favorite-photo" {% if product.image %}src="{{ product.image }}"{% endif %} alt="">
-  <div class="favorite-copy">
-    <span class="favorite-sku" {% if not product.sku %}hidden{% endif %}>{{ product.sku }}</span>
+<article class="favorite-item drawer-product" data-product-id="{{ product.id }}" data-product='{{ product|to_json }}'>
+  <img class="favorite-photo drawer-product-photo" {% if product.image %}src="{{ product.image }}"{% endif %} alt="">
+  <div class="favorite-copy drawer-product-copy">
+    <span class="favorite-sku drawer-product-sku" {% if not product.sku %}hidden{% endif %}>{{ product.sku }}</span>
     <h3><a class="favorite-product-link" href="{{ product.url }}">{{ product.name }}</a></h3>
-    <div class="favorite-attributes">
-      {% for label, value in product.specs %}
-        {% if label != "Артикул" and label != "Категория" and label != "Наличие" and label != "На складе" and label != "Минимальный заказ" and label != "НДС" %}
-          <span><strong>{{ label }}:</strong> {{ value }}</span>
-        {% endif %}
-      {% endfor %}
-    </div>
-    <p><strong class="favorite-price">{{ product.price }} ₽</strong> <span class="favorite-unit">/ {{ product.unit }}</span></p>
+    {% include "store/partials/drawer_product_specs.html" %}
+    <p><del data-drawer-old-price {% if not product.old_price %}hidden{% endif %}>{{ product.old_price|group_drawer_number }} ₽</del> <strong class="favorite-price" data-drawer-price>{{ product.price|group_drawer_number }} ₽</strong> <span class="favorite-unit" data-drawer-unit>/ {{ product.unit }}</span></p>
   </div>
   <button class="favorite-button favorite-remove is-active" type="button" aria-label="Убрать из избранного">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 0 1 12 6a5 5 0 0 1 7.5 6.6Z"/></svg>
