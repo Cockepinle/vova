@@ -1,0 +1,8 @@
+<div class="drawer-product-specs">
+  <span data-drawer-variant {% if not product.variant_name %}hidden{% endif %}><strong>Модификация</strong> <span>{{ product.variant_name }}</span></span>
+  <div data-drawer-specs>
+    {% for label, value in product.drawer_specs %}
+      <span><strong>{{ label }}</strong> {{ value }}</span>
+    {% endfor %}
+  </div>
+</div>
