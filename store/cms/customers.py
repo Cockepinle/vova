@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from ..cms_forms import COEFFICIENT_FIELDS, COEFFICIENT_HELP, CustomerDetailsForm, CustomerIdentityForm, CustomerPricingForm, CustomerRequestForm, parse_individual_price
 from ..pricing import customer_price_level, resolve_product_price
 from ..services.catalog import product_search
+from .editors import editor_saved, management_editor
 from .common import CHANGE, CustomerPrice, CustomerProfile, CustomerRequest, Paginator, Product, Q, get_object_or_404, get_user_model, log_change, management_required, messages, redirect, render, require_POST
 
 
@@ -105,6 +106,7 @@ def customer_product_search(request, customer_id):
 
 
 @management_required
+@management_editor
 @transaction.atomic
 def customer_detail(request, customer_id):
     users = get_user_model().objects
@@ -161,7 +163,7 @@ def customer_detail(request, customer_id):
                 messages.error(request, "Не удалось сохранить карточку. Проверьте доступность товаров и уникальность email.")
             else:
                 messages.success(request, "Данные клиента сохранены.")
-                return redirect("management_customer_detail", customer_id=customer.pk)
+                return editor_saved(request, redirect("management_customer_detail", customer_id=customer.pk))
         if price_errors:
             messages.error(request, "Укажите индивидуальную цену с точностью до копеек.")
         if unknown_products:
@@ -193,6 +195,13 @@ def customer_detail(request, customer_id):
 def request_bulk_action(request):
     ids = request.POST.getlist("ids")
     action = request.POST.get("action")
+    if "delete_request" in request.POST:
+        record_id = request.POST["delete_request"]
+        if not record_id.isascii() or not record_id.isdecimal() or len(record_id) > 18:
+            messages.error(request, "Некорректный номер запроса.")
+            return redirect("management_requests")
+        ids = [record_id]
+        action = "delete"
     requests = CustomerRequest.objects.filter(id__in=ids)
 
     if not ids:
@@ -241,6 +250,7 @@ def request_list(request):
     )
 
 @management_required
+@management_editor
 @require_http_methods(["GET", "POST"])
 @never_cache
 def request_detail(request, request_id):
@@ -258,11 +268,11 @@ def request_detail(request, request_id):
                 url = reverse("management_request_detail", args=[request_id])
                 filters = request.GET.copy()
                 filters.pop("edit", None)
-                return redirect(url + ("?" + filters.urlencode() if filters else ""))
+                return editor_saved(request, redirect(url + ("?" + filters.urlencode() if filters else "")))
         messages.error(request, "Проверьте ошибки в форме запроса.")
     else:
         customer_request = get_object_or_404(CustomerRequest.objects.select_related("user"), pk=request_id)
-        if request.GET.get("edit") == "1":
+        if request.GET.get("edit") == "1" or request.management_editor:
             form = CustomerRequestForm(instance=customer_request)
     return render(request, "store/management/request_detail.html", {
         "section": "requests",

@@ -130,6 +130,7 @@
       edits = {};
       draft.value = "";
       draft.dispatchEvent(new Event("change", {bubbles: true}));
+      form.dispatchEvent(new Event("management-editor-updated", {bubbles: true}));
       if (await load()) {
         status.textContent = "Индивидуальные цены сохранены. " + status.textContent;
       } else {

@@ -1,0 +1,5 @@
+<div class="pagination" data-catalog-pagination data-page="{{ page.number }}">
+  {% if page.has_previous %}<a href="?{{ catalog_query }}&amp;page={{ page.previous_page_number }}">Назад</a>{% endif %}
+  <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ catalog_query }}&amp;page={{ page.next_page_number }}">Вперёд</a>{% endif %}
+</div>

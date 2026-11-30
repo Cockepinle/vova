@@ -11,7 +11,7 @@
         <button class="ghost-button" type="button" data-category-expand>Развернуть всё</button>
         <button class="ghost-button" type="button" data-category-collapse>Свернуть всё</button>
       </form>
-      <a class="primary-button" href="{% url 'management_category_new' %}">+ Добавить категорию</a>
+      <a data-workspace-editor class="primary-button" href="{% url 'management_category_new' %}">+ Добавить категорию</a>
     </div>
 
     <form method="post" data-category-bulk action="{% url 'management_category_bulk' %}">
@@ -23,22 +23,30 @@
           <option value="show">Показать</option>
           <option value="hide">Скрыть</option>
         </select>
-        <button class="ghost-button" type="submit">Выполнить</button>
-        <button class="primary-button" type="submit" name="action" value="save_statuses">Сохранить статусы</button>
+        <button data-workspace-action class="ghost-button" type="submit">Выполнить</button>
+
       </div>
 
       <div class="table-wrap category-table-wrap">
-        <table class="mgmt-table category-table">
-          <thead><tr><th scope="col">Выбор</th><th>Название</th><th>Товары</th><th>Статус</th><th></th></tr></thead>
+        <table data-columns="category" class="mgmt-table workspace-table category-table">
+          <thead><tr><th scope="col">Выбор</th><th scope="col"><span class="sr-only">Действия</span></th><th>Название</th><th data-column="items">Товары</th><th data-column="status">Статус</th></tr></thead>
           <tbody>
             {% for category in tree %}
               <tr data-category-id="{{ category.pk }}" data-parent="{{ category.parent_id|default_if_none:'' }}" data-name="{{ category.name }}" data-direct="{{ category.product_count }}">
                 <td data-label="Выбрать"><input type="checkbox" name="ids" value="{{ category.id }}" aria-label="Выбрать {{ category.name }}"></td>
+              <td class="row-actions" data-label="Действия">
+
+                  <a class="workspace-action" data-workspace-editor title="Редактировать" aria-label="Редактировать" href="{% url 'management_category_edit' category.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+
+                  <a data-workspace-editor class="workspace-action" title="Создать подкатегорию" aria-label="Создать подкатегорию" href="{% url 'management_category_new' %}?parent={{ category.id }}">{% include "store/management/action_icon.html" with icon="add" only %}</a>
+                  <button class="workspace-action" type="submit" title="Дублировать" data-workspace-duplicate aria-label="Дублировать"   formaction="{% url 'management_category_duplicate' category.id %}" data-workspace-action>{% include "store/management/action_icon.html" with icon="copy" only %}</button>
+                  <button class="workspace-action" type="submit" title="Удалить" aria-label="Удалить"   formaction="{% url 'management_category_delete' category.id %}" formmethod="post" data-confirm="Удалить категорию?" data-workspace-action>{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                </td>
                 <td data-label="Название">
                   <div class="category-tree-name" style="--depth: {{ category.tree_depth }}">
                     {% if category.has_children %}<button class="ghost-button" type="button" data-category-branch aria-expanded="false" aria-label="Подкатегории {{ category.name }}">▸</button>{% else %}<span class="category-branch-spacer" aria-hidden="true"></span>{% endif %}
                     {% if category.tree_image %}<img src="{{ category.tree_image }}" alt="" loading="lazy" data-media-fallback>{% endif %}
-                    <strong title="{{ category.tree_label }}">{{ category.name }}</strong>
+                    <a class="record-link" data-workspace-editor href="{% url 'management_category_edit' category.id %}">{{ category.name }}</a>
                   </div>
                 </td>
                 <td data-label="Товары">
@@ -47,18 +55,9 @@
                   {% if category.has_children %}<small>Подкатегорий: {{ category.subcategory_count }} · товаров в них: <span data-category-descendants>{{ category.descendant_count }}</span></small>{% endif %}
                 </td>
                 <td data-label="Статус">
-                  <select class="status-select" name="status_{{ category.id }}" aria-label="Статус {{ category.name }}">
-                    <option value="published" {% if category.is_active %}selected{% endif %}>Опубликовано</option>
-                    <option value="hidden" {% if not category.is_active %}selected{% endif %}>Скрыто</option>
-                  </select>
+                  {% include "store/management/visibility_action.html" with kind="category" record_id=category.pk visible=category.is_active in_form=True only %}
                 </td>
-                <td class="row-actions" data-label="Действия">
-                  <input type="hidden" name="category_ids" value="{{ category.id }}">
-                  <a class="primary-button" href="{% url 'management_category_edit' category.id %}">Изменить</a>
-                  <a class="ghost-button" href="{% url 'management_category_new' %}?parent={{ category.id }}">+ Подкатегория</a>
-                  <button type="submit" formaction="{% url 'management_category_duplicate' category.id %}">Дублировать</button>
-                  <button type="submit" formaction="{% url 'management_category_delete' category.id %}" formmethod="post" onclick="return confirm('Удалить категорию?')">Удалить</button>
-                </td>
+
               </tr>
               <tr id="category-products-{{ category.pk }}" class="category-products-row" hidden><td colspan="5"></td></tr>
             {% empty %}
@@ -100,5 +99,5 @@
 {% endblock %}
 
 {% block management_scripts %}
-  <script src="{% static 'store/js/category-tree.js' %}?v=6"></script>
+  <script src="{% static 'store/js/category-tree.js' %}?v=8"></script>
 {% endblock %}

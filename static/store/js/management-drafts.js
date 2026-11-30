@@ -68,7 +68,10 @@
     }
     const baseline = snapshot();
     let submitting = false;
-    const dirty = () => form.dataset.bound === "1" || files() || JSON.stringify(snapshot()) !== JSON.stringify(baseline);
+    const invalidEmbeddedForm = document.body.hasAttribute("data-management-embedded") &&
+      document.body.dataset.managementPost === "POST" && form.hasAttribute("data-management-primary");
+    const dirty = () => invalidEmbeddedForm || form.dataset.bound === "1" ||
+      files() || JSON.stringify(snapshot()) !== JSON.stringify(baseline);
     function warn(event) {
       if (submitting || discarded || reloading || !dirty()) return;
       event.preventDefault();
@@ -83,6 +86,17 @@
     window.addEventListener("pageshow", () => { submitting = false; track(); });
     form.addEventListener("submit", event => { submitting = !event.defaultPrevented; });
     let discarded = false;
+    if (form.hasAttribute("data-embedded-editor") || document.body.hasAttribute("data-management-embedded")) {
+      form.managementDraft = {
+        isDirty: dirty,
+        discard() {
+          discarded = true;
+          if (storesDraft) {
+            try { storage.removeItem(key); } catch {}
+          }
+        },
+      };
+    }
     if (!storesDraft) {
       track();
       return;
@@ -189,6 +203,7 @@
     form.addEventListener("click", event => {
       const link = event.target.closest("[data-draft-related]");
       if (!link) return;
+      if (link.hasAttribute("data-related-editor") && typeof window.HTMLDialogElement?.prototype.showModal === "function") return;
       persist();
       const state = snapshot();
       if (files() || Object.entries(state).some(([name, value]) => privateField(name) &&

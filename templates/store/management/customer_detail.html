@@ -8,9 +8,9 @@
       <h2>{{ profile.company|default:customer.get_full_name|default:customer.username }}</h2>
       {% if customer.email %}<p class="muted">{{ customer.email }}</p>{% endif %}
     </div>
-    <a class="ghost-button" href="{% url 'management_customers' %}">К списку покупателей</a>
+    <a class="ghost-button" href="{% url 'management_customers' %}" data-management-back>К списку покупателей</a>
   </header>
-  <form class="mgmt-form-grid" method="post">
+  <form data-management-primary class="mgmt-form-grid" method="post">
     {% csrf_token %}
     {{ identity_form.non_field_errors }}{{ details_form.non_field_errors }}{{ pricing_form.non_field_errors }}
     <section class="mgmt-card form-section">
@@ -67,7 +67,7 @@
         </article>
       </template>
     </section>
-    <div class="form-actions"><button class="primary-button" type="submit">Сохранить клиента</button></div>
+    <div class="form-actions"><button data-management-submit class="primary-button" type="submit">Сохранить клиента</button></div>
   </form>
   <section class="mgmt-card form-section" id="customer-orders">
     <h2>История заказов</h2>
@@ -82,7 +82,7 @@
       </div>
       {% if orders.has_other_pages %}
         <nav class="pagination" aria-label="Страницы заказов">
-          {% if orders.has_previous %}<a href="?orders={{ orders.previous_page_number }}#customer-orders">Назад</a>{% endif %}
+          {% if orders.has_previous %}<a href="?orders={{ orders.previous_page_number }}#customer-orders" data-management-back>Назад</a>{% endif %}
           <span>Страница {{ orders.number }} из {{ orders.paginator.num_pages }}</span>
           {% if orders.has_next %}<a href="?orders={{ orders.next_page_number }}#customer-orders">Далее</a>{% endif %}
         </nav>

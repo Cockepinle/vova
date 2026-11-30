@@ -2,11 +2,11 @@
 {% block title %}{{ page_content|default:"Новая страница" }}{% endblock %}
 {% block heading %}{{ page_content|default:"Новая страница" }}{% endblock %}
 {% block content %}
-<form class="mgmt-card mgmt-form page-editor site-editor-card" method="post" enctype="multipart/form-data" data-page-editor>
+<form data-management-primary class="mgmt-card mgmt-form page-editor site-editor-card" method="post" enctype="multipart/form-data" data-page-editor>
   {% csrf_token %}
   <div class="form-actions page-editor-header">
-    <a class="ghost-button" href="{% url 'management_pages' %}?section={{ content_section }}">К списку страниц</a>
-    {% if page_content %}<a class="ghost-button" href="{% url 'management_page_blocks' page_content.pk %}">Информационные блоки</a>{% endif %}
+    <a class="ghost-button" href="{% url 'management_pages' %}?section={{ content_section }}" data-management-back>К списку страниц</a>
+    {% if page_content %}<a class="ghost-button" href="{% url 'management_page_blocks' page_content.pk %}" {% if request.management_editor %}target="_blank" rel="noopener"{% endif %}>Информационные блоки</a>{% endif %}
     {% if preview_url %}<a class="ghost-button" href="{{ preview_url }}" target="_blank" rel="noopener">Открыть страницу ↗</a>{% endif %}
   </div>
   {% if page_content.published_structure and not page_content.published_design.append_to_page and page_content.page != "privacy" and page_content.page != "offer" %}
@@ -32,6 +32,6 @@
       </div>
     </section>
   {% endfor %}
-  <div class="form-actions page-editor-footer">{% if is_document %}<button class="ghost-button" name="preview_document" value="1" type="submit">Предпросмотр текста</button>{% endif %}<button class="primary-button" type="submit">Сохранить страницу</button></div>
+  <div class="form-actions page-editor-footer">{% if is_document %}<button class="ghost-button" name="preview_document" value="1" type="submit">Предпросмотр текста</button>{% endif %}<button data-management-submit class="primary-button" type="submit">Сохранить страницу</button></div>
 </form>
 {% endblock %}

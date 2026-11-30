@@ -1,11 +1,19 @@
-(() => {
+function initializeCategoryTree() {
   const search = document.querySelector("[data-category-search]");
-  if (!search) return;
+  if (!search || search.dataset.treeInitialized) return;
+  search.dataset.treeInitialized = "1";
   const template = document.querySelector("[data-category-products-template]");
   const rows = [...document.querySelectorAll("[data-category-id]")];
   const index = new Map(rows.map(row => [row.dataset.categoryId, row]));
   const reloadPanels = new Map();
   const pendingPanels = new Set();
+  const region = search.closest("[data-management-content]");
+  function beforeRefresh(event) {
+    if (!search.isConnected) return;
+    if (pendingPanels.size) event.preventDefault();
+    else if (!event.defaultPrevented) region.removeEventListener("management-before-refresh", beforeRefresh);
+  }
+  region?.addEventListener("management-before-refresh", beforeRefresh);
   const key = "category-tree:" + document.body.dataset.managementUser;
   let expanded = new Set();
   try { expanded = new Set(JSON.parse(sessionStorage.getItem(key) || "[]")); } catch {}
@@ -85,17 +93,11 @@
   bulk.addEventListener("change", event => {
     if (event.target.name === "ids") updateSelection();
   });
-  const originalStatuses = new Map([...bulk.querySelectorAll(".status-select")].map(select => [select, select.value]));
   bulk.addEventListener("formdata", event => {
     const payload = event.formData;
     payload.delete("ids");
     for (const check of visibleChecks()) {
       if (check.checked) payload.append("ids", check.value);
-    }
-    payload.delete("category_ids");
-    for (const [select, initial] of originalStatuses) {
-      if (select.value !== initial) payload.append("category_ids", select.name.slice("status_".length));
-      else payload.delete(select.name);
     }
   });
   search.oninput = () => { saveTree(); refreshTree(); };
@@ -143,6 +145,7 @@
   }
   function initialize(cell, url, id) {
     cell.append(template.content.cloneNode(true));
+    window.enhanceStoreSelects?.(cell);
     const panel = cell.firstElementChild;
     const search = panel.querySelector("[data-member-search]");
     const add = panel.querySelector("[data-member-add]");
@@ -295,4 +298,6 @@
     reloadPanels.set(id, load);
     load();
   }
-})();
+}
+initializeCategoryTree();
+document.addEventListener("management-list-refreshed", initializeCategoryTree);

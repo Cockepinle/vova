@@ -3,7 +3,7 @@
 {% block heading %}{% if employee %}Редактировать сотрудника{% else %}Новый сотрудник{% endif %}{% endblock %}
 
 {% block content %}
-  <form class="mgmt-card mgmt-form" method="post" enctype="multipart/form-data">
+  <form data-management-primary class="mgmt-card mgmt-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
       {{ form.non_field_errors }}
       <div class="form-grid">
@@ -31,8 +31,8 @@
       {% endfor %}
     </div>
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить сотрудника</button>
-      <a class="ghost-button" href="{% if employee %}{% url 'management_employee_detail' employee.pk %}{% else %}{% url 'management_employees' %}{% endif %}{% querystring %}">Отмена</a>
+      <button data-management-submit class="primary-button" type="submit">Сохранить сотрудника</button>
+      <a class="ghost-button" href="{% if employee %}{% url 'management_employee_detail' employee.pk %}{% else %}{% url 'management_employees' %}{% endif %}{% querystring %}" data-management-back>Отмена</a>
     </div>
   </form>
 {% endblock %}

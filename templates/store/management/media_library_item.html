@@ -7,7 +7,7 @@
           {% elif row.url and row.item.is_video %}
             <video class="current-image-preview" controls preload="metadata" src="{{ row.url }}"></video>
           {% endif %}
-          <h3 data-library-title>{{ row.item.title }}</h3>
+          <h3 data-library-title><a class="record-link" data-workspace-editor href="{% url 'management_media_replace' row.item.id %}">{{ row.item.title }}</a></h3>
           <small>{{ row.item.filename }}</small>
           <p class="muted">{{ row.item.get_media_type_display }} · загружен {{ row.item.created_at|date:"d.m.Y H:i" }}</p>
           {% if row.item.description %}<p>{{ row.item.description }}</p>{% endif %}
@@ -22,18 +22,18 @@
             <ul>{% for usage in row.usage %}<li>{{ usage }}</li>{% endfor %}</ul>
           {% endif %}
         </div>
-        <div class="media-actions">
+        <aside class="media-actions">
+          <a class="workspace-action" data-workspace-editor title="Редактировать файл" aria-label="Редактировать файл" href="{% url 'management_media_replace' row.item.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+          {% if row.form.is_bound %}
           <form class="mgmt-form" method="post" enctype="multipart/form-data" action="{% url 'management_media_replace' row.item.id %}">
             {% csrf_token %}
-            {{ row.form.non_field_errors }}
-            {% for field in row.form %}
-              <label><span>{% if field.name == "file" %}Новый файл (необязательно){% else %}{{ field.label }}{% endif %}</span>{{ field }}{{ field.errors }}</label>
-            {% endfor %}
+            {% include "store/management/media_edit_fields.html" with form=row.form %}
             <button class="ghost-button" type="submit">Сохранить файл</button>
           </form>
-          <form method="post" action="{% url 'management_media_delete' row.item.id %}" {% if not row.usage %}onsubmit="return confirm('Удалить файл из медиатеки?')"{% endif %}>
+          {% endif %}
+          <form data-workspace-action method="post" action="{% url 'management_media_delete' row.item.id %}" data-confirm="Удалить файл из медиатеки?">
             {% csrf_token %}
-            <button class="ghost-button danger-button" type="submit" {% if row.usage %}disabled{% endif %}>Удалить</button>
+            <button class="workspace-action" type="submit" aria-label="Удалить файл" title="Удалить файл" {% if row.usage %}disabled{% endif %}>{% include "store/management/action_icon.html" with icon="delete" only %}</button>
           </form>
-        </div>
+        </aside>
       </article>

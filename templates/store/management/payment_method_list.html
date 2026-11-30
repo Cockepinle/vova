@@ -1,3 +1,35 @@
 {% extends "store/management/base.html" %}
 {% block heading %}Способы оплаты{% endblock %}
-{% block content %}<section class="mgmt-card"><div class="card-header"><p class="muted">Добавляйте способы оплаты без изменения модели заказа. Для онлайн-метода код провайдера заполняется после подключения интеграции.</p><a class="primary-button" href="{% url 'management_payment_method_new' %}">+ Добавить способ</a></div><div class="table-wrap"><table class="mgmt-table"><thead><tr><th>Название</th><th>Код</th><th>Тип</th><th>Провайдер</th><th>Статус</th><th></th></tr></thead><tbody>{% for method in payment_methods %}<tr><td data-label="Название"><strong>{{ method.name }}</strong></td><td data-label="Код">{{ method.code }}</td><td data-label="Тип">{{ method.get_kind_display }}</td><td data-label="Провайдер">{{ method.provider_code|default:"—" }}</td><td data-label="Статус">{% if method.is_active %}<span class="status status-published">Доступен</span>{% else %}<span class="status status-hidden">Выключен</span>{% endif %}</td><td class="row-actions" data-label="Действия"><a class="primary-button" href="{% url 'management_payment_method_edit' method.id %}">Изменить</a></td></tr>{% empty %}<tr><td colspan="6">Способы оплаты не настроены.</td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}
+{% block content %}
+<section class="mgmt-card">
+  <div class="card-header">
+    <p class="muted">Добавляйте способы оплаты без изменения модели заказа. Для онлайн-метода код провайдера заполняется после подключения интеграции.</p>
+    <a class="primary-button" data-workspace-editor href="{% url 'management_payment_method_new' %}">+ Добавить способ</a>
+  </div>
+  <div class="table-wrap">
+    <table data-columns="payment_method" class="mgmt-table workspace-table">
+      <thead>
+        <tr><th scope="col"><span class="sr-only">Действия</span></th><th>Название</th><th data-column="code" data-column-secondary>Код</th><th data-column="type">Тип</th><th data-column="provider" data-column-secondary>Провайдер</th><th data-column="status">Статус</th></tr>
+      </thead>
+      <tbody>
+        {% for method in payment_methods %}
+          {% url 'management_payment_method_edit' method.pk as edit_url %}
+          <tr>
+            <td class="row-actions">
+              <a class="workspace-action" data-workspace-editor title="Редактировать" aria-label="Редактировать" href="{{ edit_url }}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+
+            </td>
+            <td><a class="record-link" data-workspace-editor href="{{ edit_url }}">{{ method.name }}</a></td>
+            <td>{{ method.code }}</td>
+            <td>{{ method.get_kind_display }}</td>
+            <td>{{ method.provider_code|default:"—" }}</td>
+            <td>{% include "store/management/visibility_action.html" with kind="payment" record_id=method.pk visible=method.is_active csrf_token=csrf_token only %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6">Способы оплаты не настроены.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

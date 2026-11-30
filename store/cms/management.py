@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from .editors import editor_saved, management_editor
 from .common import ADDITION, AttributeDefinition, CHANGE, Category, Count, CustomerRequest, DELETION, DeliveryMethod, DeliveryMethodForm, Employee
 from .common import EmployeeForm, LogEntry, Order, Paginator, PaymentMethod, PaymentMethodForm, Product, Promotion, PromotionForm, Q, Sum
 from .common import get_object_or_404, log_change, management_required, messages, redirect, render, require_POST
@@ -20,6 +21,7 @@ def employee_detail(request, employee_id):
 
 
 @management_required
+@management_editor
 def employee_form(request, employee_id=None):
     employee = get_object_or_404(Employee, pk=employee_id) if employee_id else None
 
@@ -34,6 +36,8 @@ def employee_form(request, employee_id=None):
             else:
                 log_change(request, employee, ADDITION if is_new else CHANGE, "Сотрудник сохранён через CMS")
                 messages.success(request, "Сотрудник сохранён.")
+                if request.management_editor:
+                    return editor_saved(request, redirect("management_employee_edit", employee_id=employee.pk), record_id=employee.pk)
                 if not is_new:
                     url = reverse("management_employee_detail", args=[employee.pk])
                     query = request.GET.urlencode()
@@ -86,13 +90,14 @@ def employee_list(request):
     )
 
 @management_required
+@management_editor
 def delivery_method_form(request, method_id=None):
     method = get_object_or_404(DeliveryMethod, pk=method_id) if method_id else None
     form = DeliveryMethodForm(request.POST or None, instance=method)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        method = form.save()
         messages.success(request, "Способ доставки сохранён.")
-        return redirect("management_delivery_methods")
+        return editor_saved(request, redirect("management_delivery_methods"), edit_url=reverse("management_delivery_method_edit", args=[method.pk]))
     return render(
         request,
         "store/management/delivery_method_form.html",
@@ -100,13 +105,14 @@ def delivery_method_form(request, method_id=None):
     )
 
 @management_required
+@management_editor
 def payment_method_form(request, method_id=None):
     method = get_object_or_404(PaymentMethod, pk=method_id) if method_id else None
     form = PaymentMethodForm(request.POST or None, instance=method)
     if request.method == "POST" and form.is_valid():
         method = form.save()
         messages.success(request, "Способ оплаты сохранён.")
-        return redirect("management_payment_methods")
+        return editor_saved(request, redirect("management_payment_methods"), edit_url=reverse("management_payment_method_edit", args=[method.pk]))
     return render(request, "store/management/payment_method_form.html", {"section": "payment_methods", "method": method, "form": form})
 
 @management_required
@@ -236,6 +242,7 @@ def dashboard(request):
     )
 
 @management_required
+@management_editor
 def promotion_form(request, promotion_id=None):
     promotion = get_object_or_404(Promotion, pk=promotion_id) if promotion_id else None
     form = PromotionForm(request.POST or None, instance=promotion)
@@ -245,7 +252,7 @@ def promotion_form(request, promotion_id=None):
             promotion = form.save()
             log_change(request, promotion, ADDITION if is_new else CHANGE, "Акция сохранена через CMS")
         messages.success(request, "Акция сохранена.")
-        return redirect("management_promotions")
+        return editor_saved(request, redirect("management_promotions"), edit_url=reverse("management_promotion_edit", args=[promotion.pk]))
     if request.method == "POST":
         messages.error(request, "Проверьте ошибки в форме.")
     return render(request, "store/management/promotion_form.html", {

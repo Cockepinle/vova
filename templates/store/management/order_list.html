@@ -32,29 +32,30 @@
         <option value="">Массово изменить статус</option>
         {% for value,label in status_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
       </select>
-      <button class="ghost-button" type="submit" name="action" value="update_status" onclick="return confirm('Изменить статус выбранных заказов?')">Применить статус</button>
+      <button class="ghost-button" type="submit" name="action" value="update_status" data-workspace-action data-confirm="Изменить статус выбранных заказов?">Применить статус</button>
     </div>
     <div class="table-wrap">
-      <table class="mgmt-table">
+      <table data-columns="order" class="mgmt-table workspace-table">
         <thead>
           <tr>
             <th><input type="checkbox" data-select-all aria-label="Выбрать все на странице"></th>
-            <th>Номер</th>
-            <th>Дата</th>
-            <th>Клиент</th>
-            <th>Телефон</th>
-            <th>Сумма</th>
-            <th>Оплата</th>
-            <th>Доставка</th>
-            <th>Статус</th>
-            <th></th>
+            <th scope="col"><span class="sr-only">Действия</span></th><th>Номер</th>
+            <th data-column="date">Дата</th>
+            <th data-column="customer">Клиент</th>
+            <th data-column="phone" data-column-secondary>Телефон</th>
+            <th data-column="total">Сумма</th>
+            <th data-column="payment" data-column-secondary>Оплата</th>
+            <th data-column="delivery" data-column-secondary>Доставка</th>
+            <th data-column="status">Статус</th>
+
           </tr>
         </thead>
         <tbody>
           {% for order in page %}
             <tr>
               <td><input type="checkbox" name="ids" value="{{ order.id }}" aria-label="Выбрать заказ {{ order.number }}"></td>
-              <td><strong>{{ order.number }}</strong></td>
+              <td class="row-actions"><a class="workspace-action" data-workspace-editor title="Открыть карточку" aria-label="Открыть карточку" href="{% url 'management_order_detail' order.id %}">{% include "store/management/action_icon.html" with icon="details" only %}</a></td>
+              <td><a class="record-link" data-workspace-editor href="{% url 'management_order_detail' order.id %}">{{ order.number }}</a></td>
               <td>{{ order.created_at|date:"d.m.Y H:i" }}</td>
               <td>{{ order.full_name }}<br><span class="muted">{{ order.email }}</span></td>
               <td>{{ order.phone }}</td>
@@ -62,7 +63,7 @@
               <td>{% if order.payment_method_name %}{{ order.payment_method_name }}{% elif order.payment_method %}{{ order.payment_method.name }}{% else %}—{% endif %}<br><span class="muted">{{ order.get_payment_status_display }}</span></td>
               <td>{% if order.delivery_method_name %}{{ order.delivery_method_name }}{% elif order.delivery_method %}{{ order.delivery_method.name }}{% else %}—{% endif %}{% if order.delivery_provider_code %}<br><span class="muted">{{ order.delivery_provider_code }}</span>{% endif %}</td>
               <td><span class="status status-{{ order.status }}">{{ order.get_status_display }}</span></td>
-              <td class="row-actions"><a href="{% url 'management_order_detail' order.id %}">Открыть</a></td>
+
             </tr>
           {% empty %}
             <tr><td colspan="10">Заказы пока не найдены.</td></tr>
@@ -73,9 +74,9 @@
     </form>
 
     <div class="pagination">
-      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&q={{ query }}&status={{ status }}&payment_status={{ payment_status }}&payment_method={{ payment_method }}&delivery_method={{ delivery_method }}&date_from={{ date_from }}&date_to={{ date_to }}">Назад</a>{% endif %}
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Назад</a>{% endif %}
       <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
-      {% if page.has_next %}<a href="?page={{ page.next_page_number }}&q={{ query }}&status={{ status }}&payment_status={{ payment_status }}&payment_method={{ payment_method }}&delivery_method={{ delivery_method }}&date_from={{ date_from }}&date_to={{ date_to }}">Вперёд</a>{% endif %}
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Вперёд</a>{% endif %}
     </div>
   </section>
 {% endblock %}

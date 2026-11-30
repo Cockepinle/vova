@@ -4,13 +4,14 @@
 {% block content %}
   <div class="mgmt-form-grid">
     {% for document in documents %}
-      <article class="mgmt-card">
+      <article data-publication-document class="mgmt-card">
         <h2>{{ document.get_page_display }}</h2>
         {% if document.title %}<p>{{ document.title }}</p>{% endif %}
-        <p>{% if document.is_visible %}Опубликован{% else %}Черновик{% endif %} · Обновлён {{ document.updated_at|date:"d.m.Y H:i" }}</p>
+        <p>Обновлён {{ document.updated_at|date:"d.m.Y H:i" }}</p>
         <div class="toolbar-actions">
-          <a class="primary-button" href="{% url 'management_page_edit' document.pk %}">Редактировать</a>
-          {% if document.is_visible %}<a class="ghost-button" href="{% url 'document_page' document.page %}">На сайте</a>{% endif %}
+          <a class="workspace-action" data-workspace-editor href="{% url 'management_page_edit' document.pk %}" title="Редактировать документ" aria-label="Редактировать документ">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+          {% include "store/management/visibility_action.html" with kind="page" record_id=document.pk visible=document.is_visible csrf_token=csrf_token only %}
+          <a class="workspace-action" data-publication-public-link {% if not document.is_visible %}hidden{% endif %} href="{% url 'document_page' document.page %}" title="Открыть на сайте" aria-label="Открыть на сайте">{% include "store/management/action_icon.html" with icon="details" only %}</a>
         </div>
       </article>
     {% endfor %}

@@ -1,18 +1,17 @@
 (() => {
   const search = document.querySelector("[data-library-search]");
-  const list = document.querySelector(".media-list");
-  const empty = document.querySelector("[data-library-no-results]");
   function filter() {
     const query = search.value.trim().toLocaleLowerCase();
-    const rows = [...list.querySelectorAll("[data-library-item]")];
+    const rows = [...document.querySelectorAll(".media-list [data-library-item]")];
     for (const row of rows) {
       const title = row.querySelector("[data-library-title]").textContent;
       row.hidden = ![title, row.dataset.fileName.split("/").at(-1)]
         .some(value => value.toLocaleLowerCase().includes(query));
     }
-    empty.hidden = rows.some(row => !row.hidden);
+    document.querySelector("[data-library-no-results]").hidden = rows.some(row => !row.hidden);
   }
   search.addEventListener("input", filter);
+  document.addEventListener("management-list-refreshed", filter);
   const form = document.querySelector("[data-library-upload]");
   const submit = form.querySelector('[type="submit"]');
   const status = form.querySelector("[data-library-status]");
@@ -37,6 +36,7 @@
         data.set("title", files.length === 1 && title.value.trim() ? title.value.trim() : file.name.slice(0, 160));
         try {
           const item = await window.uploadManagementMedia(data, data.get("csrfmiddlewaretoken"));
+          const list = document.querySelector(".media-list");
           list.insertAdjacentHTML("afterbegin", item.html);
           window.initManagementUploads(list.firstElementChild);
         } catch (error) {

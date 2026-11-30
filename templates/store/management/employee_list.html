@@ -17,7 +17,7 @@
         </select>
         <button class="ghost-button" type="submit">Найти</button>
       </form>
-      <a class="primary-button" href="{% url 'management_employee_new' %}">+ Добавить сотрудника</a>
+      <a data-workspace-editor class="primary-button" href="{% url 'management_employee_new' %}">+ Добавить сотрудника</a>
     </div>
 
     <form method="post" action="{% url 'management_employee_bulk' %}">
@@ -31,35 +31,34 @@
           <option value="hidden">Скрыть</option>
           <option value="delete">Удалить</option>
         </select>
-        <button class="ghost-button" type="submit" onclick="return confirm('Применить действие к выбранным сотрудникам?')">Выполнить</button>
-        <button class="primary-button" type="submit" name="action" value="save_statuses">Сохранить статусы</button>
+        <button data-workspace-action class="ghost-button" type="submit" data-confirm="Применить действие к выбранным сотрудникам?">Выполнить</button>
+
       </div>
 
       <div class="table-wrap record-table-wrap">
-        <table class="mgmt-table record-table">
-          <thead><tr><th scope="col" aria-label="Выбор"></th><th>Сотрудник</th><th>Должность</th><th>Статус</th><th>Действия</th></tr></thead>
+        <table data-columns="employee" class="mgmt-table workspace-table record-table">
+          <thead><tr><th scope="col" aria-label="Выбор"></th><th scope="col"><span class="sr-only">Действия</span></th><th>Сотрудник</th><th data-column="role">Должность</th><th data-column="status">Статус</th></tr></thead>
           <tbody>
             {% for employee in page %}
               <tr>
                 <td><input type="checkbox" name="ids" value="{{ employee.id }}" aria-label="Выбрать {{ employee.name }}"></td>
+              <td class="row-actions">
+
+                  <a class="workspace-action" data-workspace-editor title="Редактировать" aria-label="Редактировать" href="{% url 'management_employee_edit' employee.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+                  <a class="workspace-action" title="Карточка сотрудника" aria-label="Карточка сотрудника" href="{% url 'management_employee_detail' employee.id %}{% querystring %}">{% include "store/management/action_icon.html" with icon="details" only %}</a>
+
+                  <button class="workspace-action" type="submit" title="Дублировать" data-workspace-duplicate aria-label="Дублировать"   formaction="{% url 'management_employee_duplicate' employee.id %}" data-workspace-action>{% include "store/management/action_icon.html" with icon="copy" only %}</button>
+                  <button class="workspace-action" type="submit" title="Удалить" aria-label="Удалить"   formaction="{% url 'management_employee_delete' employee.id %}" formmethod="post" data-confirm="Удалить сотрудника?" data-workspace-action>{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                </td>
                 <td class="product-cell">
                   <img src="{% firstof employee.display_image_url placeholder_image %}" alt="" data-media-fallback loading="lazy">
-                  <a class="record-link" href="{% url 'management_employee_detail' employee.id %}{% querystring %}"><strong>{{ employee.name }}</strong></a>
+                  <a class="record-link" data-workspace-editor href="{% url 'management_employee_edit' employee.id %}"><strong>{{ employee.name }}</strong></a>
                 </td>
                 <td data-label="Должность">{{ employee.role }}</td>
                 <td data-label="Статус">
-                  <select class="status-select" name="status_{{ employee.id }}" aria-label="Статус сотрудника {{ employee.name }}">
-                    {% for value,label in status_choices %}
-                      <option value="{{ value }}" {% if employee.status == value %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                  </select>
+                  {% if employee.status == "published" %}{% include "store/management/visibility_action.html" with kind="employee" record_id=employee.pk visible=True in_form=True status=employee.status only %}{% else %}{% include "store/management/visibility_action.html" with kind="employee" record_id=employee.pk visible=False in_form=True status=employee.status only %}{% endif %}
                 </td>
-                <td class="row-actions">
-                  <input type="hidden" name="employee_ids" value="{{ employee.id }}">
-                  <a class="primary-button" href="{% url 'management_employee_edit' employee.id %}">Изменить</a>
-                  <button type="submit" formaction="{% url 'management_employee_duplicate' employee.id %}">Дублировать</button>
-                  <button type="submit" formaction="{% url 'management_employee_delete' employee.id %}" formmethod="post" onclick="return confirm('Удалить сотрудника?')">Удалить</button>
-                </td>
+
               </tr>
             {% empty %}
               <tr><td colspan="5">Сотрудники не найдены.</td></tr>

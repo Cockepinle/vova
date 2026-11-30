@@ -8,14 +8,25 @@
 {% endblock %}
 
 {% block content %}
-  <form class="mgmt-form-grid" data-product-editor data-product-id="{{ product.pk|default_if_none:'' }}" data-bound="{{ form.is_bound|yesno:"1,0" }}" data-original-slug="{{ preview_slug }}" data-published="{{ published_url|yesno:"1,0" }}" method="post" enctype="multipart/form-data">
+  <form class="mgmt-form-grid" data-product-editor data-product-id="{{ product.pk|default_if_none:'' }}" data-editor-name="{{ product.name }}" data-editor-heading="Редактирование товара" data-editor-saved-message="Товар сохранён." {% if embedded %}data-embedded-editor data-editor-id="{{ product.pk|default_if_none:'' }}"{% endif %} {% if embedded_saved %}data-embedded-saved{% endif %} data-bound="{{ form.is_bound|yesno:"1,0" }}" data-original-slug="{{ preview_slug }}" data-published="{{ published_url|yesno:"1,0" }}" method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.non_field_errors }}
-    {% for group_title, fields in form.groups %}
+    {% if embedded %}
+      <nav data-editor-sections aria-label="Разделы формы">
+        {% for group_title, fields in product_groups %}
+          <a class="ghost-button" href="#product-section-{{ forloop.counter }}">{{ group_title }}</a>
+        {% endfor %}
+        <a class="ghost-button" href="#product-attributes">Характеристики</a>
+        <a class="ghost-button" href="#product-customer-prices">Индивидуальные цены</a>
+        <a class="ghost-button" href="#product-photos">Фотографии</a>
+        <a class="ghost-button" href="#product-promotions">Акции</a>
+      </nav>
+    {% endif %}
+    {% for group_title, fields in product_groups %}
       {% if group_title == "Цены" %}
-      {% include "store/management/product_pricing.html" %}
+      {% include "store/management/product_pricing.html" with section_number=forloop.counter %}
       {% else %}
-      <section class="mgmt-card form-section">
+      <section class="mgmt-card form-section" id="product-section-{{ forloop.counter }}">
         <h2>{{ group_title }}</h2>
         {% if group_title == "SEO страницы товара" %}<p class="section-help">SEO влияет на заголовок и описание страницы в поиске. Все поля можно оставить пустыми — сайт подставит название и описание.</p>{% endif %}
         <div class="form-grid">
@@ -36,7 +47,7 @@
               {{ field }}
               {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
               {{ field.errors }}
-              {% if field.name == 'category' %}<a class="ghost-button" data-draft-related="category" href="{% url 'management_category_new' %}">+ Создать категорию</a>{% endif %}
+              {% if field.name == 'category' %}<a class="ghost-button" data-draft-related="category" data-related-editor="category" href="{% url 'management_category_new' %}">+ Создать категорию</a>{% endif %}
               {% if field.name == 'slug' or field.name == 'h1' or field.name == 'seo_title' %}
                 <button class="ghost-button seo-reset" type="button" data-seo-reset="{{ field.name }}">Восстановить автоматически</button>
                 {% if field.name == 'slug' and published_url %}<small>При смене адреса сохранённые ссылки на товар перестанут работать.</small>{% endif %}
@@ -49,7 +60,8 @@
       {% endif %}
     {% endfor %}
 
-    <section class="mgmt-card">
+    <section class="mgmt-card" id="product-attributes">
+      {{ dynamic_form.non_field_errors }}
       <div class="card-header">
         <h2>Пользовательские поля</h2>
         <button class="ghost-button product-picker-toggle" type="button" data-attribute-picker>+ Добавить поле</button>
@@ -69,7 +81,7 @@
       </div>
     </section>
 
-    <section class="mgmt-card">
+    <section class="mgmt-card" id="product-customer-prices">
       <div class="card-header"><div><h2>Индивидуальные цены</h2><p class="muted">Отметьте покупателей и укажите их цены.</p></div></div>
       {% if product %}
         <div data-customer-prices data-url="{% url 'management_product_prices' product.pk %}">
@@ -94,7 +106,7 @@
       {% else %}<p class="muted">Сначала сохраните товар, чтобы назначить индивидуальные цены.</p>{% endif %}
     </section>
 
-    <section class="mgmt-card product-gallery-editor" data-product-gallery>
+    <section class="mgmt-card product-gallery-editor" id="product-photos" data-product-gallery>
       <div class="card-header">
         <div>
           <h2>Фотографии товара</h2>
@@ -134,7 +146,7 @@
       </template>
     </section>
 
-    <section class="mgmt-card promotion-product-picker" data-product-promotions>
+    <section class="mgmt-card promotion-product-picker" id="product-promotions" data-product-promotions>
       <h2>Акции</h2>
       <input type="hidden" name="promotion_selection" value="1">
       {{ form.promotions.errors }}
@@ -165,9 +177,9 @@
     </section>
 
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить</button>
+      <button class="primary-button" type="submit" {% if embedded %}hidden{% endif %}>Сохранить</button>
       {% if preview_slug %}<a class="ghost-button" href="{% url 'product_detail' preview_slug %}?preview=1" target="_blank" rel="noopener">Предпросмотр на сайте</a>{% endif %}
-      <a class="ghost-button" href="{% url 'management_products' %}">Отмена</a>
+      {% if not embedded %}<a class="ghost-button" href="{% url 'management_products' %}">Отмена</a>{% endif %}
     </div>
   </form>
   <dialog class="variant-dialog mgmt-card" data-variant-dialog aria-labelledby="variant-dialog-title"
@@ -214,5 +226,6 @@
   <script src="{% static 'store/js/variant-groups.js' %}?v=5"></script>
   <script src="{% static 'store/js/product-editor.js' %}?v=7"></script>
   <script src="{% static 'store/js/product-attributes.js' %}?v=2"></script>
-  <script src="{% static 'store/js/customer-prices.js' %}?v=3"></script>
+  <script src="{% static 'store/js/customer-prices.js' %}?v=5"></script>
+  {% if embedded %}<script src="{% static 'store/js/management-tabs.js' %}"></script>{% endif %}
 {% endblock %}

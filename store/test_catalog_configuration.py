@@ -52,7 +52,8 @@ class CatalogConfigurationTests(TestCase):
         self.category.filter_attributes.add(field)
         original_slug = field.slug
         original_values = list(field.product_values.order_by("pk").values_list("pk", "value_choice"))
-        self.assertContains(self.client.get(reverse("management_products")), "<th>Оттенок</th>", html=True)
+        self.assertContains(self.client.get(reverse("management_products")),
+                            f'<th data-column="field-{field.pk}" data-column-secondary>Оттенок</th>', html=True)
         self.assertContains(self.client.get(reverse("management_product_edit", args=[self.product.pk])), "Оттенок")
         self.assertContains(self.client.get(reverse("product_detail", args=[self.product.slug])), "Белый")
         listing = self.client.get(reverse("catalog"), {"category": self.category.slug, f"filter_{field.pk}": "Белый"})

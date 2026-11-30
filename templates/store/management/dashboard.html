@@ -23,8 +23,8 @@
       <a class="primary-button" href="{% url 'management_orders' %}">Открыть все</a>
     </div>
     <div class="table-wrap">
-      <table class="mgmt-table">
-        <thead><tr><th>Номер</th><th>Покупатель</th><th>Сумма</th><th>Статус</th><th>Дата</th></tr></thead>
+      <table class="mgmt-table workspace-table" data-columns="dashboard-orders">
+        <thead><tr><th>Номер</th><th data-column="customer">Покупатель</th><th data-column="total">Сумма</th><th data-column="status">Статус</th><th data-column="date" data-column-secondary>Дата</th></tr></thead>
         <tbody>
           {% for order in recent_orders %}
             <tr>
@@ -48,8 +48,8 @@
       <a class="primary-button" href="{% url 'management_product_new' %}">+ Добавить товар</a>
     </div>
     <div class="table-wrap">
-      <table class="mgmt-table">
-        <thead><tr><th>Название</th><th>Артикул</th><th>Статус</th><th>Цена</th><th></th></tr></thead>
+      <table class="mgmt-table workspace-table" data-columns="dashboard-products">
+        <thead><tr><th>Название</th><th data-column="sku" data-column-secondary>Артикул</th><th data-column="status" data-column-secondary>Статус</th><th data-column="price">Цена</th><th></th></tr></thead>
         <tbody>
           {% for product in recent_products %}
             <tr>
@@ -57,7 +57,7 @@
               <td>{{ product.sku|default:"—" }}</td>
               <td><span class="status status-{{ product.status }}">{{ product.get_status_display }}</span></td>
               <td>{{ product.price }} ₽</td>
-              <td><a class="primary-button" href="{% url 'management_product_edit' product.id %}">Изменить</a></td>
+              <td><a class="workspace-action" href="{% url 'management_product_edit' product.id %}" title="Редактировать товар" aria-label="Редактировать товар">{% include "store/management/action_icon.html" with icon="edit" only %}</a></td>
             </tr>
           {% empty %}
             <tr><td colspan="5">Пока нет товаров в БД.</td></tr>

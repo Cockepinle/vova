@@ -6,12 +6,14 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_http_methods
 
 from ..cms_forms import CategoryFilterForm
 from ..models import AttributeDefinition, Product, SiteSettings
 from ..seo import category_seo_defaults
 from ..uploads import MediaProviderError, MediaStorageUnavailable, local_media_missing
+from .editors import editor_saved, management_editor
 from .common import ADDITION, CHANGE, Category, CategoryForm, Count, DELETION, Paginator, Q, get_object_or_404, log_change
 from .common import management_required, messages, redirect, render, require_POST
 
@@ -66,6 +68,8 @@ def render_category_form(request, category, form=None, *, create_filter=None, ed
 
 
 @management_required
+@management_editor
+@xframe_options_sameorigin
 def category_form(request, category_id=None):
     category = get_object_or_404(Category, pk=category_id) if category_id else None
     image_preview_url = category.display_image_url if category else ""
@@ -96,7 +100,7 @@ def category_form(request, category_id=None):
             form.add_error(None, "Не удалось сохранить категорию. Проверьте имя, адрес и изображение.")
         else:
             messages.success(request, "Категория сохранена.")
-            return redirect("management_category_edit", category_id=saved.pk)
+            return editor_saved(request, redirect("management_category_edit", category_id=saved.pk), record_id=saved.pk)
 
     if form.cleaned_data.get("remove_image"):
         image_preview_url = ""

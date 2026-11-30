@@ -148,6 +148,9 @@ def edit_document(request, page):
             SiteSettings.objects.filter(pk=config.pk).update(**{label_field: form.cleaned_data["footer_label"]})
             log_change(request, page, CHANGE, "Юридический документ сохранён через CMS")
         messages.success(request, "Документ сохранён.")
+        if request.management_editor:
+            from .editors import editor_saved
+            return editor_saved(request, redirect("management_page_edit", page_id=page.pk))
         if request.POST.get("action") == "continue":
             return redirect("management_page_edit", page_id=page.pk)
         return redirect(reverse("management_pages") + "?section=legal")

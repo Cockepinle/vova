@@ -1,4 +1,4 @@
-  <form class="mgmt-form-grid mgmt-form variant-group-form" method="post" action="{{ request.path }}">
+  <form data-management-primary class="mgmt-form-grid mgmt-form variant-group-form" method="post" action="{{ request.path }}">
     {% csrf_token %}
     {{ form.non_field_errors }}
     <section class="mgmt-card form-section">
@@ -108,7 +108,7 @@
     </section>
 
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить группу</button>
-      {% if not embedded %}<a class="ghost-button" href="{% url 'management_variant_groups' %}">Отмена</a>{% endif %}
+      <button data-management-submit class="primary-button" type="submit">Сохранить группу</button>
+      {% if not embedded %}<a class="ghost-button" href="{% url 'management_variant_groups' %}" data-management-back>Отмена</a>{% endif %}
     </div>
   </form>

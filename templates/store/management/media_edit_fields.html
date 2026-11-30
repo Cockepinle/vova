@@ -1,0 +1,6 @@
+{{ form.non_field_errors }}
+<div class="form-grid">
+  {% for field in form %}
+    <label><span>{% if field.name == "file" %}Новый файл (необязательно){% else %}{{ field.label }}{% endif %}</span>{{ field }}{{ field.errors }}</label>
+  {% endfor %}
+</div>

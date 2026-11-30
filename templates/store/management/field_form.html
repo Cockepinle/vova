@@ -4,7 +4,7 @@
 {% block heading %}{% if field %}Редактировать поле{% else %}Добавить поле{% endif %}{% endblock %}
 
 {% block content %}
-  <form class="mgmt-form-grid mgmt-form" method="post" data-field-editor>
+  <form data-management-primary class="mgmt-form-grid mgmt-form" method="post" data-field-editor>
     {% csrf_token %}
     <input type="hidden" name="table_settings" value="1">
     {{ form.non_field_errors }}
@@ -38,8 +38,8 @@
       <div data-field-preview-content></div>
     </section>
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить поле</button>
-      <a class="ghost-button" href="{% url 'management_fields' %}">К списку полей</a>
+      <button data-management-submit class="primary-button" type="submit">Сохранить поле</button>
+      <a class="ghost-button" href="{% url 'management_fields' %}" data-management-back>К списку полей</a>
     </div>
   </form>
   <script src="{% static 'store/js/field-editor.js' %}?v=1"></script>

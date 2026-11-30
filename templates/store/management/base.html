@@ -8,10 +8,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Панель управления{% endblock %} · PakLine</title>
     <link rel="stylesheet" href="{% static 'store/css/management.css' %}?v=59">
-    <link rel="stylesheet" href="{% static 'store/css/store-selects.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'store/css/management-editor.css' %}?v=2">
     {% block management_styles %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'store/css/management-design.css' %}?v=3">
   </head>
-  <body data-management-user="{{ request.user.pk }}" data-management-post="{{ request.method }}" data-media-api="{% url 'management_media_api' %}" data-media-upload-api="{% url 'management_media_upload_api' %}" data-missing-image="{% static 'store/images/no-photo.svg' %}">
+  <body {% if request.management_editor %}data-management-embedded {% if request.method == 'GET' and request.GET.editor_saved == '1' %}data-management-saved data-management-record="{{ request.GET.record }}"{% endif %}{% endif %} data-management-user="{{ request.user.pk }}" data-management-post="{{ request.method }}" data-media-api="{% url 'management_media_api' %}" data-media-upload-api="{% url 'management_media_upload_api' %}" data-missing-image="{% static 'store/images/no-photo.svg' %}">
     <div class="mgmt-shell">
       <aside class="mgmt-sidebar">
         <a class="mgmt-brand" href="{% url 'management_dashboard' %}">
@@ -103,9 +104,12 @@
           </div>
         {% endif %}
 
-        {% block content %}{% endblock %}
+        <div data-management-content tabindex="-1">{% block content %}{% endblock %}</div>
       </main>
     </div>
+    <template data-management-dialog-template>
+      {% include "store/management/list_editor.html" with editor_id="management-record-editor" editor_heading="Карточка записи" editor_frame_title="Форма записи" only %}
+    </template>
     <div class="media-picker" data-media-picker hidden>
       <div class="media-picker-backdrop" data-media-picker-close></div>
       <section class="media-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="media-picker-title">
@@ -139,10 +143,16 @@
     <script src="{% static 'store/js/image-upload.js' %}?v=3"></script>
     <script src="{% static 'store/js/media-upload-request.js' %}"></script>
     <script src="{% static 'store/js/media-picker.js' %}?v=7"></script>
-    <script src="{% static 'store/js/management.js' %}?v=44"></script>
-    <script src="{% static 'store/js/store-selects.js' %}?v=5"></script>
+    <script src="{% static 'store/js/management.js' %}?v=46"></script>
+    <script src="{% static 'store/js/management-menu.js' %}"></script>
+    <script src="{% static 'store/js/store-selects.js' %}?v=6"></script>
+    <script src="{% static 'store/js/management-columns.js' %}?v=2"></script>
     <script src="{% static 'store/js/management-options.js' %}"></script>
+    <script src="{% static 'store/js/management-list.js' %}?v=3"></script>
     {% block management_scripts %}{% endblock %}
-    <script src="{% static 'store/js/management-drafts.js' %}?v=7"></script>
+    <script src="{% static 'store/js/management-drafts.js' %}?v=10"></script>
+    {% include "store/management/action_confirmation.html" %}
+    <script src="{% static 'store/js/management-workspace.js' %}?v=3"></script>
+    <script src="{% static 'store/js/management-publication.js' %}"></script>
   </body>
 </html>

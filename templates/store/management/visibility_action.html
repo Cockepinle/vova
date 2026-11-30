@@ -1,0 +1,14 @@
+{% url 'management_record_visibility' kind record_id as visibility_url %}
+{% if not in_form %}<form method="post" action="{{ visibility_url }}" class="workspace-inline">{% csrf_token %}{% endif %}
+{% if visible %}{% firstof "Опубликовано. Нажмите, чтобы скрыть" as label %}
+{% elif status == "draft" %}{% firstof "Черновик. Нажмите, чтобы опубликовать" as label %}
+{% else %}{% firstof "Не опубликовано. Нажмите, чтобы опубликовать" as label %}{% endif %}
+<button class="workspace-action publication-action" type="submit" name="workspace_visibility"
+        value="{{ visible|yesno:'hide,show' }}" formaction="{{ visibility_url }}" data-publication-action data-publication-kind="{{ kind }}"
+        data-published="{% firstof status visible|yesno:'published,hidden' %}"
+        {% if kind == "product" %}data-catalog-publish{% endif %}
+        title="{{ label }}" aria-label="{{ label }}">
+  <span class="publication-open">{% include "store/management/action_icon.html" with icon="show" only %}</span>
+  <span class="publication-closed">{% include "store/management/action_icon.html" with icon="hide" only %}</span>
+</button>
+{% if not in_form %}</form>{% endif %}

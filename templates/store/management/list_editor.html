@@ -1,0 +1,18 @@
+<dialog class="management-editor" id="{{ editor_id }}" data-management-dialog aria-labelledby="{{ editor_id }}-title">
+  <header>
+    <div><h2 id="{{ editor_id }}-title">{{ editor_heading }}</h2><p data-editor-name></p></div>
+    <div class="management-dialog-controls">
+      <button type="button" class="ghost-button" data-editor-expand aria-pressed="false" aria-label="Развернуть на весь экран" title="Развернуть на весь экран">⛶</button>
+      <button type="button" class="ghost-button" data-editor-close aria-label="Закрыть" title="Закрыть" autofocus>×</button>
+    </div>
+  </header>
+  <iframe title="{{ editor_frame_title }}" data-editor-frame></iframe>
+  <footer>
+    <span data-editor-status role="status"></span>
+    <div class="toolbar-actions">
+      <button type="button" class="ghost-button" data-editor-close>Отмена</button>
+      <button type="button" class="ghost-button" data-editor-save="stay" disabled>Сохранить</button>
+      <button type="button" class="primary-button" data-editor-save="close" disabled>Сохранить и закрыть</button>
+    </div>
+  </footer>
+</dialog>

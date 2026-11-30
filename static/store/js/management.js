@@ -144,7 +144,8 @@ document.querySelectorAll('.js-customer-price-toggle').forEach(checkbox => {
   };
   checkbox.addEventListener('change', syncPriceInput);
 });
-document.querySelector("[data-select-all]")?.addEventListener("change", (event) => {
+document.addEventListener("change", (event) => {
+  if (!event.target.matches("[data-select-all]")) return;
   document.querySelectorAll('#order-export-form input[name="ids"]').forEach((input) => {
     input.checked = event.target.checked;
   });
@@ -279,8 +280,10 @@ document.querySelectorAll("[data-page-editor]").forEach((form) => {
   syncPageType();
 });
 
-const pageTree = document.querySelector("[data-page-tree]");
-if (pageTree) {
+function initializePageTree() {
+  const pageTree = document.querySelector("[data-page-tree]");
+  if (!pageTree || pageTree.dataset.initialized) return;
+  pageTree.dataset.initialized = "1";
   const search = document.querySelector("[data-page-search]");
   const applyFilter = () => {
     const query = (search?.value || "").trim().toLocaleLowerCase();
@@ -332,6 +335,38 @@ if (pageTree) {
 
   applyFilter();
 }
+initializePageTree();
+document.addEventListener("management-list-refreshed", initializePageTree);
+
+function initializeBulkSelection() {
+  for (const bar of document.querySelectorAll(".bulk-bar:not([data-bulk-ready])")) {
+    const form = bar.closest("form");
+    if (!form || form.hasAttribute("data-catalog-bulk")) continue;
+    const action = bar.querySelector('select[name="action"], select[name="status_action"]');
+    if (!action) continue;
+    bar.dataset.bulkReady = "";
+    const label = document.createElement("span");
+    label.className = "catalog-selected";
+    label.setAttribute("role", "status");
+    bar.prepend(label);
+    const buttons = [...bar.querySelectorAll('button[type="submit"]:not([value="save_statuses"])')];
+    function update() {
+      const count = [...form.querySelectorAll('input[name="ids"]:checked')].filter(input => !input.closest("tr[hidden]")).length;
+      label.textContent = "Выбрано: " + count;
+      action.disabled = !count;
+      for (const button of buttons) button.disabled = !count;
+    }
+    form.addEventListener("change", () => queueMicrotask(update));
+    if (form.hasAttribute("data-category-bulk")) {
+      new MutationObserver(update).observe(form.querySelector("tbody"), {
+        subtree: true, attributes: true, attributeFilter: ["hidden"],
+      });
+    }
+    update();
+  }
+}
+initializeBulkSelection();
+document.addEventListener("management-list-refreshed", initializeBulkSelection);
 
 (() => {
   const form = document.querySelector("[data-category-settings]");

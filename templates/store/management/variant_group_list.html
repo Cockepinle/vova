@@ -7,29 +7,30 @@
   <section class="mgmt-card">
     <div class="card-header catalog-config-header">
       <p class="section-help">Объединяйте товары, которые покупатель выбирает как варианты одного товара, например по цвету или размеру.</p>
-      <a class="primary-button" href="{% url 'management_variant_group_new' %}">Создать группу</a>
+      <a data-workspace-editor class="primary-button" href="{% url 'management_variant_group_new' %}">Создать группу</a>
     </div>
     {% if groups %}
       <div class="table-wrap record-table-wrap">
-        <table class="mgmt-table record-table catalog-config-table">
-          <thead><tr><th>Группа</th><th>Параметры вариантов</th><th>Товары</th><th>Действия</th></tr></thead>
+        <table data-columns="variant_group" class="mgmt-table workspace-table record-table catalog-config-table">
+          <thead><tr><th scope="col"><span class="sr-only">Действия</span></th><th>Группа</th><th data-column="parameters">Параметры вариантов</th><th data-column="products">Товары</th></tr></thead>
           <tbody>
             {% for group in groups %}
               <tr>
-                <td><a class="record-link" href="{% url 'management_variant_group_edit' group.pk %}"><strong>{{ group.name }}</strong></a></td>
+              <td><div class="catalog-config-actions">
+                  <a class="workspace-action" data-workspace-editor title="Редактировать" aria-label="Редактировать" href="{% url 'management_variant_group_edit' group.pk %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+                  <form data-workspace-action method="post" action="{% url 'management_variant_group_delete' group.pk %}" data-confirm="Удалить группу модификаций? Товары будут отвязаны от группы. Их карточки и характеристики сохранятся.">
+                    {% csrf_token %}
+                    <button class="workspace-action" type="submit" title="Удалить" aria-label="Удалить"   >{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                  </form>
+                </div></td>
+                <td><a data-workspace-editor class="record-link" href="{% url 'management_variant_group_edit' group.pk %}"><strong>{{ group.name }}</strong></a></td>
                 <td data-label="Параметры"><div class="catalog-config-tags">
                   {% for attribute in group.attributes.all %}
                     <span class="variant-chip">{{ attribute.name }}{% if attribute.unit %}, {{ attribute.unit }}{% endif %}</span>
                   {% empty %}<span class="muted">Параметры не заданы</span>{% endfor %}
                 </div></td>
                 <td data-label="Товары"><span class="catalog-config-count">{{ group.product_count }}</span></td>
-                <td><div class="catalog-config-actions">
-                  <a class="ghost-button" href="{% url 'management_variant_group_edit' group.pk %}">Открыть</a>
-                  <form method="post" action="{% url 'management_variant_group_delete' group.pk %}" onsubmit="return confirm('Удалить группу модификаций? Товары будут отвязаны от группы. Их карточки и характеристики сохранятся.');">
-                    {% csrf_token %}
-                    <button class="ghost-button danger-button" type="submit">Удалить</button>
-                  </form>
-                </div></td>
+
               </tr>
             {% endfor %}
           </tbody>

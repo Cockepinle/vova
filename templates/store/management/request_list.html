@@ -29,22 +29,27 @@
           <option value="done">Закрыть</option>
           <option value="delete">Удалить</option>
         </select>
-        <button class="ghost-button" type="submit" onclick="return confirm('Применить действие к выбранным запросам на КП?')">Выполнить</button>
+        <button data-workspace-action class="ghost-button" type="submit" data-confirm="Применить действие к выбранным запросам на КП?">Выполнить</button>
       </div>
 
       <div class="table-wrap record-table-wrap">
-        <table class="mgmt-table record-table">
-          <thead><tr><th scope="col" aria-label="Выбор"></th><th>Запрос</th><th>Клиент</th><th>Контакты</th><th>Текст</th><th>Статус</th></tr></thead>
+        <table data-columns="request" class="mgmt-table workspace-table record-table">
+          <thead><tr><th scope="col" aria-label="Выбор"></th><th><span class="sr-only">Действия</span></th><th>Запрос</th><th data-column="customer">Клиент</th><th data-column="contacts" data-column-secondary>Контакты</th><th data-column="message">Текст</th><th data-column="status">Статус</th></tr></thead>
           <tbody>
             {% for request_item in page %}
               <tr>
                 <td><input type="checkbox" name="ids" value="{{ request_item.id }}" aria-label="Выбрать запрос №{{ request_item.id }}"></td>
+                <td class="row-actions">
+                  <a class="workspace-action" data-workspace-editor title="Редактировать запрос" aria-label="Редактировать запрос" href="{% url 'management_request_detail' request_item.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+                  <button class="workspace-action" type="submit" name="delete_request" value="{{ request_item.id }}" data-workspace-action
+                          data-confirm="Запрос №{{ request_item.id }} будет удалён." title="Удалить запрос" aria-label="Удалить запрос">{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                </td>
                 <td data-label="Запрос"><div class="record-cell">
-                  <a class="record-link" href="{% url 'management_request_detail' request_item.id %}{% querystring %}"><strong>№{{ request_item.id }}</strong></a>
+                  <a data-workspace-editor class="record-link" href="{% url 'management_request_detail' request_item.id %}{% querystring edit=1 %}"><strong>№{{ request_item.id }}</strong></a>
                   <time datetime="{{ request_item.created_at|date:'c' }}">{{ request_item.created_at|date:"d.m.Y H:i" }}</time>
                 </div></td>
                 <td data-label="Клиент"><div class="record-cell">
-                  <a class="record-link" href="{% url 'management_request_detail' request_item.id %}{% querystring %}"><strong>{{ request_item.name }}</strong></a>
+                  <a data-workspace-editor class="record-link" href="{% url 'management_request_detail' request_item.id %}{% querystring edit=1 %}"><strong>{{ request_item.name }}</strong></a>
                   {% if request_item.company %}<span>{{ request_item.company }}</span>{% endif %}
                 </div></td>
                 <td data-label="Контакты"><div class="record-cell">
@@ -57,7 +62,7 @@
                 </td>
               </tr>
             {% empty %}
-              <tr><td colspan="6">Запросов на КП пока нет.</td></tr>
+              <tr><td colspan="7">Запросов на КП пока нет.</td></tr>
             {% endfor %}
           </tbody>
         </table>

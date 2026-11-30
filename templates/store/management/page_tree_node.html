@@ -1,29 +1,34 @@
-<li class="page-tree-node">
+<li class="page-tree-node" data-page-id="{{ node.pk }}">
   <div class="page-tree-row">
     <button class="page-tree-toggle" type="button" data-tree-toggle aria-expanded="true" aria-label="Свернуть вложенные страницы" {% if not node.tree_children %}hidden disabled{% endif %}>⌄</button>
     <span class="page-tree-icon" aria-hidden="true">{% if node.page == "home" %}⌂{% else %}▤{% endif %}</span>
     {% url 'management_page_edit' node.pk as edit_url %}
     {% url 'management_page_blocks' node.pk as blocks_url %}
     {% if content_section == "blocks" %}{% firstof blocks_url as target_url %}{% else %}{% firstof edit_url as target_url %}{% endif %}
+    <div class="page-tree-actions">
+      {% if node.tree_url %}<a class="workspace-action" {% if node.is_custom %}data-publication-preview{% endif %} href="{{ node.tree_url }}{% if node.is_custom and not node.is_visible %}?preview=1{% endif %}" target="_blank" rel="noopener noreferrer" title="Предпросмотр: {{ node.display_name }}" aria-label="Предпросмотр: {{ node.display_name }}">{% include "store/management/action_icon.html" with icon="details" only %}</a>{% endif %}
+      <a class="workspace-action" title="Редактировать" aria-label="Редактировать" {% if content_section != "blocks" %}data-workspace-editor{% endif %} href="{{ target_url }}{% if content_section != "blocks" %}?tab={{ content_section }}{% endif %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+      {% if node.is_custom %}
+        <form data-workspace-action method="post" action="{% url 'management_page_delete' node.pk %}">
+          {% csrf_token %}
+          <button class="workspace-action" type="submit" data-confirm="Удалить эту страницу?" title="Удалить" aria-label="Удалить">{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+        </form>
+      {% endif %}
+    </div>
     <div class="page-tree-main">
-      <a class="page-tree-title" href="{{ target_url }}{% if content_section != "blocks" %}?tab={{ content_section }}{% endif %}">{{ node.display_name }}</a>
+      <a class="page-tree-title" {% if content_section != "blocks" %}data-workspace-editor{% endif %} href="{{ target_url }}{% if content_section != "blocks" %}?tab={{ content_section }}{% endif %}">{{ node.display_name }}</a>
       <span class="page-tree-url">{{ node.tree_url|default:"URL не задан" }}</span>
     </div>
     <div class="page-tree-badges">
       {% if node.page == "home" %}<span class="page-tree-badge is-home">Главная</span>{% endif %}
       {% if node.is_protected %}<span class="page-tree-badge">Системная</span>{% endif %}
-      <span class="status {% if node.is_visible %}status-published{% else %}status-hidden{% endif %}">{% if node.is_visible %}Опубликована{% else %}Скрыта{% endif %}</span>
-    </div>
-    <div class="page-tree-actions">
-      {% if node.tree_url %}<a href="{{ node.tree_url }}{% if node.is_custom and not node.is_visible %}?preview=1{% endif %}" target="_blank" rel="noopener noreferrer" aria-label="Предпросмотр: {{ node.display_name }}">Предпросмотр</a>{% endif %}
-      <a href="{{ target_url }}{% if content_section != "blocks" %}?tab={{ content_section }}{% endif %}">Изменить</a>
-      {% if node.is_custom %}
-        <form method="post" action="{% url 'management_page_delete' node.pk %}">
-          {% csrf_token %}
-          <button type="submit" onclick="return confirm('Удалить страницу «{{ node.display_name|escapejs }}»?')">Удалить</button>
-        </form>
+      {% if node.can_publish %}
+        {% include "store/management/visibility_action.html" with kind="page" record_id=node.pk visible=node.is_visible csrf_token=csrf_token only %}
+      {% else %}
+        <span class="muted">{% if node.is_visible %}Опубликована{% else %}Скрыта{% endif %}</span>
       {% endif %}
     </div>
+
   </div>
   {% if node.tree_children %}
     <ul class="page-tree-list">

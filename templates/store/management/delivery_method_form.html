@@ -1,7 +1,7 @@
 {% extends "store/management/base.html" %}
 {% block heading %}{% if method %}Редактировать способ доставки{% else %}Новый способ доставки{% endif %}{% endblock %}
 {% block content %}
-  <form class="mgmt-form-grid" method="post">
+  <form data-management-primary class="mgmt-form-grid" method="post">
     {% csrf_token %}
     <section class="mgmt-card">
       <h2>Настройки доставки</h2>
@@ -19,8 +19,8 @@
       </div>
     </section>
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить</button>
-      <a class="ghost-button" href="{% url 'management_delivery_methods' %}">Отмена</a>
+      <button data-management-submit class="primary-button" type="submit">Сохранить</button>
+      <a class="ghost-button" href="{% url 'management_delivery_methods' %}" data-management-back>Отмена</a>
     </div>
   </form>
 {% endblock %}

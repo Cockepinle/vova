@@ -3,7 +3,7 @@
 {% block heading %}{% if category %}Редактировать категорию{% elif form.parent.value %}Новая подкатегория{% else %}Новая категория{% endif %}{% endblock %}
 
 {% block content %}
-  <form class="mgmt-form-grid" data-category-settings data-bound="{{ form.is_bound|yesno:'1,0' }}" method="post" enctype="multipart/form-data"
+  <form data-management-primary class="mgmt-form-grid" data-category-settings data-bound="{{ form.is_bound|yesno:'1,0' }}" method="post" enctype="multipart/form-data"
         action="{% if category %}{% url 'management_category_edit' category.pk %}{% else %}{% url 'management_category_new' %}{% if request.GET.parent %}?parent={{ request.GET.parent|urlencode }}{% endif %}{% endif %}">
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -64,9 +64,9 @@
     </section>
 
     <div class="form-actions">
-      <button class="primary-button" type="submit">Сохранить категорию</button>
-      <a class="ghost-button" href="{% url 'management_categories' %}">Отмена</a>
-      {% if category %}<a class="ghost-button" data-draft-related="subcategories" href="{% url 'management_category_new' %}?parent={{ category.pk }}">+ Подкатегория</a>{% endif %}
+      <button data-management-submit class="primary-button" type="submit">Сохранить категорию</button>
+      <a class="ghost-button" href="{% url 'management_categories' %}" data-management-back>Отмена</a>
+      {% if category %}<a class="ghost-button" data-draft-related="subcategories" data-related-editor="subcategories" href="{% url 'management_category_new' %}?parent={{ category.pk }}">+ Подкатегория</a>{% endif %}
     </div>
   </form>
 

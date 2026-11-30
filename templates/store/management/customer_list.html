@@ -11,12 +11,13 @@
   <form method="post">
     {% csrf_token %}
     <div class="table-wrap">
-      <table class="mgmt-table customer-table">
-        <thead><tr><th>Покупатель</th><th>Организация</th><th>Статус</th><th>Уровень цен</th><th>Карточка</th></tr></thead>
+      <table data-columns="customer" class="mgmt-table workspace-table customer-table">
+        <thead><tr><th scope="col"><span class="sr-only">Действия</span></th><th>Покупатель</th><th data-column="company" data-column-secondary>Организация</th><th data-column="status" data-column-secondary>Статус</th><th data-column="pricing">Уровень цен</th></tr></thead>
         <tbody>
           {% for row in customers %}
             <tr>
-              <td><a class="customer-name" href="{% url 'management_customer_detail' row.user.pk %}">{{ row.user.get_full_name|default:row.user.username }}</a>{% if row.user.email %}<small>{{ row.user.email }}</small>{% endif %}</td>
+              <td><a class="workspace-action" data-workspace-editor title="Открыть карточку" aria-label="Открыть карточку" href="{% url 'management_customer_detail' row.user.pk %}">{% include "store/management/action_icon.html" with icon="details" only %}</a></td>
+              <td><a data-workspace-editor class="customer-name" href="{% url 'management_customer_detail' row.user.pk %}">{{ row.user.get_full_name|default:row.user.username }}</a>{% if row.user.email %}<small>{{ row.user.email }}</small>{% endif %}</td>
               <td>{{ row.profile.company|default:"—" }}</td>
               <td>{% if row.profile.status == "active" or not row.profile %}Активен{% elif row.profile.status == "inactive" %}Неактивен{% else %}{{ row.profile.status|default:"—" }}{% endif %}</td>
               <td>
@@ -24,7 +25,7 @@
                   {% for value, label in price_levels %}<option value="{{ value }}" {% if row.price_level == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                 </select>
               </td>
-              <td><a class="ghost-button" href="{% url 'management_customer_detail' row.user.pk %}">Открыть</a></td>
+
             </tr>
           {% empty %}
             <tr><td colspan="5">{% if query or level_filter %}Покупатели по этим условиям не найдены.{% else %}Покупателей пока нет.{% endif %}</td></tr>
@@ -32,7 +33,7 @@
         </tbody>
       </table>
     </div>
-    {% if customers %}<div class="form-actions"><button class="primary-button" type="submit">Сохранить уровни цен</button></div>{% endif %}
+    {% if customers %}<div class="form-actions"><button data-workspace-action class="primary-button" type="submit">Сохранить уровни цен</button></div>{% endif %}
   </form>
   {% if page.has_other_pages %}
     <nav class="pagination" aria-label="Страницы списка покупателей">

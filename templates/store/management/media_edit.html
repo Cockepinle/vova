@@ -1,0 +1,12 @@
+{% extends "store/management/base.html" %}
+{% block heading %}{{ item.title }}{% endblock %}
+{% block content %}
+  <form data-management-primary class="mgmt-card mgmt-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% include "store/management/media_edit_fields.html" %}
+    <div class="form-actions">
+      <button data-management-submit class="primary-button" type="submit">Сохранить файл</button>
+      {% if not request.management_editor %}<a class="ghost-button" href="{% url 'management_media' %}">Отмена</a>{% endif %}
+    </div>
+  </form>
+{% endblock %}

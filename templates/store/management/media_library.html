@@ -17,7 +17,7 @@
     <span data-library-status role="status"></span>
   </form>
 </section>
-<section class="mgmt-card media-library">
+<section class="mgmt-card media-library" data-workspace-results>
   <h2>Библиотека файлов</h2>
   <div class="media-list">
     {% for row in media %}
@@ -28,5 +28,5 @@
 </section>
 {% endblock %}
 {% block management_scripts %}
-  <script src="{% static 'store/js/media-library.js' %}?v=3"></script>
+  <script src="{% static 'store/js/media-library.js' %}?v=4"></script>
 {% endblock %}

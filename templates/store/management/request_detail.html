@@ -14,12 +14,12 @@
       </dl>
       <div class="record-actions">
         {% if not form %}<a class="primary-button" href="{{ detail_url }}{% querystring edit=1 %}">Редактировать запрос</a>{% endif %}
-        <a class="ghost-button" href="{% url 'management_requests' %}{% querystring edit=None %}">К списку запросов</a>
+        <a class="ghost-button" href="{% url 'management_requests' %}{% querystring edit=None %}" data-management-back>К списку запросов</a>
       </div>
     </section>
 
     {% if form %}
-      <form class="record-detail mgmt-form" method="post">
+      <form data-management-primary class="record-detail mgmt-form" method="post">
         {% csrf_token %}
         {{ form.version }}{{ form.version.errors }}{{ form.non_field_errors }}
         <div class="record-columns">
@@ -46,8 +46,8 @@
           <label><span>{{ form.status.label }}</span>{{ form.status }}{{ form.status.errors }}</label>
           <label><span>{{ form.admin_comment.label }}</span>{{ form.admin_comment }}{{ form.admin_comment.errors }}</label>
           <div class="form-actions">
-            <button class="primary-button" type="submit">Сохранить запрос</button>
-            <a class="ghost-button" href="{{ detail_url }}{% querystring edit=None %}">Отмена</a>
+            <button data-management-submit class="primary-button" type="submit">Сохранить запрос</button>
+            <a class="ghost-button" href="{{ detail_url }}{% querystring edit=None %}" data-management-back>Отмена</a>
           </div>
         </section>
       </form>

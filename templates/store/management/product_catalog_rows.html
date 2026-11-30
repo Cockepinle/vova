@@ -1,0 +1,49 @@
+          <tbody>
+            {% for product in page %}
+              <tr data-product-row="{{ product.pk }}">
+                <td class="catalog-check"><input type="checkbox" name="ids" value="{{ product.id }}" aria-label="Выбрать {{ product.name }}"></td>
+                <td class="catalog-actions">
+                  <div>
+                    <a class="workspace-action catalog-icon" data-management-editor data-editor-heading="Редактирование товара" data-editor-name="{{ product.name }}" href="{% url 'management_product_edit' product.pk %}" title="Редактировать товар" aria-label="Редактировать товар">
+                      {% include "store/management/action_icon.html" with icon="edit" only %}
+                    </a>
+                    <button type="submit" class="workspace-action" data-workspace-action title="Удалить товар" aria-label="Удалить товар"
+                            formaction="{% url 'management_product_delete' product.id %}" data-confirm="Товар будет удалён из каталога." data-delete-name="{{ product.name }}">{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                  </div>
+                </td>
+                <td class="product-cell">
+                  <a class="catalog-product-name" data-management-editor data-editor-heading="Редактирование товара" data-editor-name="{{ product.name }}" href="{% url 'management_product_edit' product.id %}" title="{{ product.name }}">
+                    <span class="catalog-thumbnail" aria-hidden="true">
+                      <svg class="nav-icon" viewBox="0 0 24 24"><use href="#nav-image"/></svg>
+                      {% with photo=product.display_image_url %}{% if photo %}<img src="{{ photo }}" alt="" loading="lazy" data-catalog-photo>{% endif %}{% endwith %}
+                    </span>
+                    <span class="catalog-name-text">{{ product.name }}</span>
+                  </a>
+                </td>
+                <td class="catalog-nowrap" title="{{ product.sku }}">{{ product.sku|default:"—" }}</td>
+                <td class="catalog-number">{% if product.cost_price != None %}{{ product.cost_price }} ₽{% else %}—{% endif %}</td>
+                <td class="catalog-number">{{ product.retail_price_display }} ₽/{{ product.unit }}</td>
+                <td class="catalog-number">{{ product.wholesale_price_display }} ₽/{{ product.unit }}</td>
+                <td class="catalog-number">{{ product.special_price_display }} ₽/{{ product.unit }}</td>
+                <td class="catalog-number">{{ product.individual_price_count|default:0 }}</td>
+                <td class="catalog-number">{{ product.stock_quantity }} {{ product.unit }}</td>
+                <td class="catalog-category-cell">{{ product.category.name|default:"—" }}</td>
+                <td>
+                  {% if product.status == "published" %}{% include "store/management/visibility_action.html" with kind="product" record_id=product.pk visible=True in_form=True status=product.status only %}{% else %}{% include "store/management/visibility_action.html" with kind="product" record_id=product.pk visible=False in_form=True status=product.status only %}{% endif %}
+                </td>
+                {% for field in table_fields %}
+                  <td class="catalog-field-cell">
+                    {% for value in product.attributes.all %}
+                      {% if value.attribute_id == field.id %}{{ value.display_value }}{% endif %}
+                    {% endfor %}
+                  </td>
+                {% endfor %}
+                <td class="row-actions">
+
+                  <button type="submit" class="workspace-action" data-workspace-action title="Дублировать" data-workspace-duplicate aria-label="Дублировать" formaction="{% url 'management_product_duplicate' product.id %}">{% include "store/management/action_icon.html" with icon="copy" only %}</button>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="{{ column_count }}">Товары не найдены.</td></tr>
+            {% endfor %}
+          </tbody>

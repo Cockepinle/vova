@@ -6,6 +6,8 @@ from django.db import IntegrityError
 from django.db.models import Count, FilteredRelation, Value
 from django.db.models.functions import Coalesce, Concat
 from django.http import JsonResponse
+from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_http_methods
 
 from .common import ADDITION, AttributeDefinition, CHANGE, Category, CustomerPrice, CustomerPriceFormSet, CustomerProfile, DELETION, DynamicProductFieldsForm
@@ -44,17 +46,20 @@ def product_duplicate(request, product_id):
 
 @management_required
 def product_list(request):
-    products = Product.objects.select_related("category").prefetch_related("attributes__attribute").annotate(
+    products = Product.objects.select_related("category").prefetch_related("attributes__attribute", "images__media").annotate(
         individual_price_count=Count("individual_prices", distinct=True)
     )
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
-    payment_status = request.GET.get("payment_status", "")
-    payment_method = request.GET.get("payment_method", "")
-    date_from = request.GET.get("date_from", "")
-    date_to = request.GET.get("date_to", "")
     category = request.GET.get("category", "")
     sort = request.GET.get("sort", "name")
+    page_sizes = (10, 25, 50, 100)
+    size = request.GET.get("per_page", "10")
+    per_page = int(size) if size in map(str, page_sizes) else 10
+    categories = Category.tree_rows()
+    nodes = {str(item.pk): item for item in categories}
+    if category not in nodes and category != "none":
+        category = ""
 
     if query:
         products = products.filter(
@@ -65,7 +70,9 @@ def product_list(request):
         )
     if status:
         products = products.filter(status=status)
-    if category:
+    if category == "none":
+        products = products.filter(category_id__isnull=True)
+    elif category:
         products = products.filter(category_id=category)
 
     allowed_sorts = {
@@ -77,19 +84,41 @@ def product_list(request):
         "-stock": "-stock_quantity",
         "updated": "-updated_at",
     }
-    products = products.order_by(allowed_sorts.get(sort, "name"))
+    products = products.order_by(allowed_sorts.get(sort, "name"), "pk")
     table_fields = AttributeDefinition.objects.filter(show_in_table=True, is_visible=True).order_by("sort_order", "name")
 
-    paginator = Paginator(products, 10)
+    paginator = Paginator(products, per_page)
     page = paginator.get_page(request.GET.get("page"))
     for product in page.object_list:
         product.retail_price_display = price_for_level(product, CustomerProfile.PRICE_RETAIL)
         product.wholesale_price_display = price_for_level(product, CustomerProfile.PRICE_WHOLESALE)
         product.special_price_display = price_for_level(product, CustomerProfile.PRICE_SPECIAL)
 
+    filters = request.GET.copy()
+    for key in ("page", "fragment", "category"):
+        filters.pop(key, None)
+    counts = dict(Product.objects.order_by().values("category_id").annotate(total=Count("pk")).values_list("category_id", "total"))
+    roots = []
+    for item in categories:
+        item.catalog_children = []
+        item.catalog_count = counts.get(item.pk, 0)
+        item.catalog_query = filters.copy()
+        item.catalog_query["category"] = item.pk
+        item.catalog_query = item.catalog_query.urlencode()
+        parent = nodes.get(str(item.parent_id))
+        (parent.catalog_children if parent else roots).append(item)
+    for item in reversed(categories):
+        parent = nodes.get(str(item.parent_id))
+        if parent and (category == str(item.pk) or getattr(item, "catalog_open", False)):
+            parent.catalog_open = True
+    all_query = filters.urlencode()
+    filters["category"] = "none"
+    uncategorized_query = filters.urlencode()
+    filters["category"] = category
+
     return render(
         request,
-        "store/management/product_list.html",
+        "store/management/product_catalog_fragment.html" if request.GET.get("fragment") == "1" else "store/management/product_list.html",
         {
             "section": "products",
             "page": page,
@@ -97,9 +126,18 @@ def product_list(request):
             "status": status,
             "category": category,
             "sort": sort,
-            "categories": Category.tree_rows(),
+            "categories": categories,
+            "category_roots": roots,
+            "all_count": sum(counts.values()),
+            "uncategorized_count": counts.get(None, 0),
+            "all_query": all_query,
+            "uncategorized_query": uncategorized_query,
+            "catalog_query": filters.urlencode(),
+            "page_sizes": page_sizes,
+            "per_page": per_page,
             "status_choices": Product.STATUS_CHOICES,
             "table_fields": table_fields,
+            "column_count": 13 + len(table_fields),
         },
     )
 
@@ -110,8 +148,10 @@ def product_excel_export(request):
     return response
 
 @management_required
+@xframe_options_sameorigin
 @transaction.atomic
 def product_form(request, product_id=None):
+    embedded = request.GET.get("editor") == "modal"
     products = Product.objects.select_for_update() if request.method == "POST" else Product.objects.all()
     product = get_object_or_404(products, pk=product_id) if product_id else None
     preview_slug = product.slug if product else ""
@@ -199,6 +239,9 @@ def product_form(request, product_id=None):
                 form.add_error(None, "Не удалось сохранить товар. Проверьте, что выбранные файлы и связи доступны.")
             else:
                 messages.success(request, "Товар сохранён.")
+                if embedded:
+                    url = reverse("management_product_edit", args=[saved.pk])
+                    return redirect(f"{url}?editor=modal&saved=1")
                 return redirect("management_product_edit", product_id=saved.pk)
         messages.error(request, "Проверьте ошибки в форме.")
     else:
@@ -213,6 +256,16 @@ def product_form(request, product_id=None):
         }
         for level, label in CustomerProfile.PRICE_LEVEL_CHOICES
     ]
+    groups = form.groups
+    if embedded:
+        title, fields = groups[0]
+        separate = {"category", "description", "keywords"}
+        groups = [
+            (title, [field for field in fields if field.name not in separate]),
+            ("Категории", [form["category"]]),
+            ("Описание", [form["description"], form["keywords"]]),
+            *groups[1:],
+        ]
 
     return render(
         request,
@@ -220,7 +273,10 @@ def product_form(request, product_id=None):
         {
             "section": "products",
             "product": product,
+            "embedded": embedded,
+            "embedded_saved": embedded and request.method == "GET" and request.GET.get("saved") == "1",
             "form": form,
+            "product_groups": groups,
             "dynamic_form": dynamic_form,
             "attribute_catalog": list(AttributeDefinition.objects.order_by("sort_order", "name").values("id", "name")),
             "removed_attributes": dynamic_form.removed_definitions,
@@ -276,11 +332,24 @@ def save_legacy_gallery(product, data, files):
 @management_required
 @require_POST
 def product_delete(request, product_id):
-    product = get_object_or_404(Product, pk=product_id)
-    log_change(request, product, DELETION, "Удалено через CMS")
-    product.delete()
-    messages.success(request, "Товар удалён.")
+    delete_products(request, Product.objects.filter(pk=product_id), "Удалено через CMS", "Товар удалён.")
     return redirect("management_products")
+
+
+def delete_products(request, products, audit_message, success_message):
+    try:
+        with transaction.atomic():
+            locked = list(products.select_for_update().order_by("pk"))
+            if not locked:
+                messages.error(request, "Товар уже удалён или больше не доступен.")
+                return
+            for product in locked:
+                log_change(request, product, DELETION, audit_message)
+            Product.objects.filter(pk__in=[product.pk for product in locked]).delete()
+    except IntegrityError:
+        messages.error(request, "Удаление невозможно: товар связан с заказами или другими записями. Товар можно снять с публикации.")
+    else:
+        messages.success(request, success_message)
 
 @management_required
 @require_POST
@@ -289,6 +358,15 @@ def product_bulk_action(request):
     action = request.POST.get("action")
     products = Product.objects.filter(id__in=ids)
 
+    if action == "toggle_publication":
+        if len(ids) != 1 or not ids[0].isascii() or not ids[0].isdecimal() or len(ids[0]) > 19:
+            return JsonResponse({"error": "Выберите один товар."}, status=400)
+        with transaction.atomic():
+            product = get_object_or_404(products.select_for_update())
+            status = Product.STATUS_DRAFT if product.status == Product.STATUS_PUBLISHED else Product.STATUS_PUBLISHED
+            change_product_status(request, product, status)
+        return JsonResponse({"status": status})
+
     if action == "save_statuses":
         product_ids = request.POST.getlist("product_ids")
         updated_count = 0
@@ -296,11 +374,8 @@ def product_bulk_action(request):
         for product in Product.objects.filter(id__in=product_ids):
             new_status = request.POST.get(f"status_{product.id}")
 
-            if new_status in [Product.STATUS_PUBLISHED, Product.STATUS_DRAFT, Product.STATUS_HIDDEN] and product.status != new_status:
-                product.status = new_status
-                product.save(update_fields=["status"])
-                log_change(request, product, CHANGE, "Статус товара изменён через CMS")
-                updated_count += 1
+            if new_status in [Product.STATUS_PUBLISHED, Product.STATUS_DRAFT, Product.STATUS_HIDDEN]:
+                updated_count += change_product_status(request, product, new_status)
 
         if updated_count:
             messages.success(request, f"Статусы товаров сохранены. Изменено: {updated_count}.")
@@ -317,14 +392,21 @@ def product_bulk_action(request):
         products.update(status=action)
         messages.success(request, "Статусы обновлены.")
     elif action == "delete":
-        for product in products:
-            log_change(request, product, DELETION, "Удалено массовым действием")
-        products.delete()
-        messages.success(request, "Выбранные товары удалены.")
+        delete_products(request, products, "Удалено массовым действием", "Выбранные товары удалены.")
     else:
         messages.error(request, "Неизвестное массовое действие.")
 
     return redirect("management_products")
+
+
+def change_product_status(request, product, status):
+    if product.status == status:
+        return False
+    product.status = status
+    product.save(update_fields=["status"])
+    log_change(request, product, CHANGE, "Статус товара изменён через CMS")
+    return True
+
 
 @management_required
 def product_excel_import(request):

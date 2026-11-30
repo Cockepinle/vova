@@ -2,6 +2,7 @@ import logging
 
 from django.db import DatabaseError
 
+from .editors import editor_saved, editor_url, management_editor
 from .common import CHANGE, DeliveryMethod, HttpResponse, Order, Paginator, PaymentMethod, Q, apply_provider_result, date, get_object_or_404
 from .common import get_order_exporter, log_change, management_required, messages, redirect, render, require_POST, transaction
 from ..services.orders import apply_order_stock_adjustment
@@ -91,6 +92,7 @@ def order_export(request, order_id=None):
     return response
 
 @management_required
+@management_editor
 def order_detail(request, order_id):
     order = get_object_or_404(Order.objects.select_related("user", "payment_method", "delivery_method").prefetch_related("items", "payments", "status_history"), pk=order_id)
 
@@ -110,19 +112,20 @@ def order_detail(request, order_id):
                     messages.error(request, "Не удалось сохранить комментарий. Повторите попытку.")
                 else:
                     messages.success(request, "Комментарий заказчика сохранён.")
-            return redirect("management_order_detail", order_id=order.pk)
+                    return editor_saved(request, redirect("management_order_detail", order_id=order.pk))
+            return redirect(editor_url(request.path) if request.management_editor else request.path)
         if order.status in [Order.STATUS_DONE, Order.STATUS_CANCELED]:
             messages.error(request, "Заказ в финальном статусе больше нельзя редактировать.")
-            return redirect("management_order_detail", order_id=order.pk)
+            return redirect(editor_url(request.path) if request.management_editor else request.path)
         if "payment_status" in request.POST:
             new_payment_status = request.POST.get("payment_status")
             payment = order.payments.first()
             if order.payment_method and order.payment_method.kind == PaymentMethod.KIND_INVOICE and payment and new_payment_status in dict(Order.PAYMENT_STATUS_CHOICES):
                 apply_provider_result(payment, payment.external_id, new_payment_status)
                 messages.success(request, "Статус оплаты сохранён.")
-                return redirect("management_order_detail", order_id=order.pk)
+                return editor_saved(request, redirect("management_order_detail", order_id=order.pk))
             messages.error(request, "Статус онлайн-оплаты меняется только после подтверждения провайдера.")
-            return redirect("management_order_detail", order_id=order.pk)
+            return redirect(editor_url(request.path) if request.management_editor else request.path)
         new_status = request.POST.get("status")
 
         if new_status in dict(Order.STATUS_CHOICES):
@@ -131,7 +134,7 @@ def order_detail(request, order_id):
             apply_order_stock_adjustment(order)
             log_change(request, order, CHANGE, "Статус заказа изменён через CMS")
             messages.success(request, "Статус заказа сохранён.")
-            return redirect("management_order_detail", order_id=order.pk)
+            return editor_saved(request, redirect("management_order_detail", order_id=order.pk))
 
         messages.error(request, "Некорректный статус заказа.")
 

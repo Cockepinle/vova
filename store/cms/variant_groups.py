@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from .editors import editor_saved, management_editor
 from .common import (
     AttributeDefinition,
     VariantGroup,
@@ -33,6 +34,7 @@ def variant_group_list(request):
 
 
 @management_required
+@management_editor
 def variant_group_form(request, group_id=None):
     embedded = request.headers.get("X-Variant-Dialog") == "1"
     group = get_object_or_404(VariantGroup, pk=group_id) if group_id else None
@@ -111,7 +113,7 @@ def variant_group_form(request, group_id=None):
                     "members": sorted(members), "removed": sorted(removed), "orders": orders,
                 })
             messages.success(request, "Группа модификаций сохранена.")
-            return redirect("management_variant_group_edit", group_id=group.pk)
+            return editor_saved(request, redirect("management_variant_group_edit", group_id=group.pk))
 
         except GroupMembershipChanged:
             form.add_error("products", "Состав групп изменился. Откройте форму повторно и проверьте выбранные товары.")

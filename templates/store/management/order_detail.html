@@ -21,7 +21,7 @@
         {% if order.delivery_handoff_url %}<p><strong>Сервис перевозчика:</strong> <a href="{{ order.delivery_handoff_url }}" target="_blank" rel="noopener noreferrer">Открыть</a></p>{% endif %}
         <p><strong>Статус оплаты:</strong> {{ order.get_payment_status_display }}</p>
       </div>
-      <form method="post">
+      <form data-management-operation data-warn-unsaved method="post">
         {% csrf_token %}
         <label>
           <span>Статус</span>
@@ -42,7 +42,7 @@
       </section>
     {% endif %}
 
-    <section class="mgmt-card"><div class="card-header"><h2>Платежи</h2>{% if order.payment_method and order.payment_method.kind == 'invoice' and order.payments.exists %}<form class="toolbar-actions" method="post">{% csrf_token %}<select name="payment_status">{% for value,label in payment_status_choices %}<option value="{{ value }}" {% if order.payment_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="primary-button" type="submit">Сохранить оплату</button></form>{% endif %}</div>{% for payment in order.payments.all %}<div class="order-info-grid"><p><span>Дата</span><strong>{{ payment.created_at|date:"d.m.Y H:i" }}</strong></p><p><span>Сумма</span><strong>{{ payment.amount }} {{ payment.currency }}</strong></p><p><span>Статус</span><strong>{{ payment.get_status_display }}</strong></p><p><span>Провайдер</span><strong>{{ payment.provider_code|default:"—" }}</strong></p></div>{% empty %}<p class="muted">Записей об оплате нет.</p>{% endfor %}</section>
+    <section class="mgmt-card"><div class="card-header"><h2>Платежи</h2>{% if order.payment_method and order.payment_method.kind == 'invoice' and order.payments.exists %}<form data-management-operation data-warn-unsaved class="toolbar-actions" method="post">{% csrf_token %}<select name="payment_status">{% for value,label in payment_status_choices %}<option value="{{ value }}" {% if order.payment_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="primary-button" type="submit">Сохранить оплату</button></form>{% endif %}</div>{% for payment in order.payments.all %}<div class="order-info-grid"><p><span>Дата</span><strong>{{ payment.created_at|date:"d.m.Y H:i" }}</strong></p><p><span>Сумма</span><strong>{{ payment.amount }} {{ payment.currency }}</strong></p><p><span>Статус</span><strong>{{ payment.get_status_display }}</strong></p><p><span>Провайдер</span><strong>{{ payment.provider_code|default:"—" }}</strong></p></div>{% empty %}<p class="muted">Записей об оплате нет.</p>{% endfor %}</section>
 
     <section class="mgmt-card">
       <h2>Данные клиента</h2>
@@ -77,7 +77,7 @@
 
     <section class="mgmt-card">
       <h2>Комментарий клиента</h2>
-      <form method="post" class="mgmt-form" data-no-draft data-warn-unsaved>
+      <form data-management-operation data-warn-unsaved method="post" class="mgmt-form" data-no-draft>
         {% csrf_token %}
         <label><span>Комментарий заказчика</span><textarea name="comment" rows="4">{{ order.comment }}</textarea></label>
         <button type="submit" class="primary-button">Сохранить комментарий</button>

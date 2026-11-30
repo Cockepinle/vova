@@ -1,0 +1,13 @@
+{% for item in branches %}
+  <li>
+    {% if item.catalog_children %}<details data-category-branch="{{ item.pk }}" {% if item.catalog_open %}open{% endif %}><summary>{% endif %}
+    <a class="catalog-category-link" href="?{{ item.catalog_query }}" {% if category == item.pk|stringformat:"s" %}aria-current="page"{% endif %}>
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#catalog-folder"/></svg>
+      <span>{{ item.name }}</span><span>{{ item.catalog_count }}</span>
+    </a>
+    {% if item.catalog_children %}
+      </summary><ul>{% include "store/management/product_category_branch.html" with branches=item.catalog_children %}</ul>
+      </details>
+    {% endif %}
+  </li>
+{% endfor %}

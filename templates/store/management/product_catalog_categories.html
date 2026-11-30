@@ -1,0 +1,5 @@
+<ul data-category-tree>
+  <li><a class="catalog-category-link" href="?{{ all_query }}" {% if not category %}aria-current="page"{% endif %}><span>Все товары</span><span>{{ all_count }}</span></a></li>
+  <li><a class="catalog-category-link" href="?{{ uncategorized_query }}" {% if category == 'none' %}aria-current="page"{% endif %}><span>Товары без категории</span><span>{{ uncategorized_count }}</span></a></li>
+  {% include "store/management/product_category_branch.html" with branches=category_roots %}
+</ul>

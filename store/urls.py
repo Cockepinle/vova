@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import cms_views, views
+from .cms.editors import record_visibility
 
 
 urlpatterns = [
@@ -40,6 +41,7 @@ urlpatterns = [
     path("management/login/", cms_views.ManagementLoginView.as_view(), name="management_login"),
     path("management/logout/", cms_views.management_logout, name="management_logout"),
     path("management/", cms_views.dashboard, name="management_dashboard"),
+    path("management/actions/<str:kind>/<int:record_id>/visibility/", record_visibility, name="management_record_visibility"),
     path("management/products/", cms_views.product_list, name="management_products"),
     path("management/products/new/", cms_views.product_form, name="management_product_new"),
     path("management/products/import/", cms_views.product_excel_import, name="management_product_import"),

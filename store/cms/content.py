@@ -14,6 +14,7 @@ from django.utils.encoding import filepath_to_uri
 
 from ..models import Category, Employee, Product, ProductAttribute, ProductImage
 from ..uploads import MediaProviderError, MediaStorageUnavailable, local_media_missing
+from .editors import editor_saved, management_editor
 from .common import ADDITION, AttributeDefinition, AttributeDefinitionForm, BuilderRevision, CHANGE, DELETION, PageContent, PageContentForm, SiteLinkFormSet, SiteMedia
 from .common import SiteMediaForm, SiteSettings, SiteSettingsForm, delete_unreferenced_file, get_object_or_404, log_change, management_required, messages, redirect, render
 from .common import require_POST, transaction
@@ -133,6 +134,10 @@ def page_content_delete(request, page_id):
 
 
 def management_csrf_failure(request, reason=""):
+    match = request.resolver_match
+    if match and match.url_name == "management_record_visibility" and request.headers.get("Accept") == "application/json":
+        logger.warning("Publication CSRF check failed: %s", reason)
+        return JsonResponse({"error": "Проверка безопасности не пройдена. Обновите страницу и повторите действие."}, status=403)
     if request.path == reverse("management_media_upload_api"):
         logger.warning("Media upload CSRF check failed: %s", reason)
         response = media_access_error(request)
@@ -344,10 +349,14 @@ def site_settings(request):
     )
 
 @management_required
-@require_POST
+@management_editor
+@require_http_methods(["GET", "POST"])
 @transaction.atomic
 def site_media_replace(request, media_id):
-    media = get_object_or_404(SiteMedia.objects.select_for_update(), pk=media_id)
+    records = SiteMedia.objects.select_for_update() if request.method == "POST" else SiteMedia.objects.all()
+    media = get_object_or_404(records, pk=media_id)
+    if request.method == "GET":
+        return render_media_editor(request, media, SiteMediaForm(instance=media))
     old_name = media.file.name
     old_url = media.file.url if old_name else ""
     old_urls = media_reference_urls(media.file) if old_name else set()
@@ -375,8 +384,16 @@ def site_media_replace(request, media_id):
             form.add_error("file", "Не удалось записать файл. Повторите загрузку позже.")
         else:
             messages.success(request, "Файл обновлён во всех местах использования.")
-            return redirect("management_media")
+            return editor_saved(request, redirect("management_media"), edit_url=request.path)
+    if request.management_editor:
+        return render_media_editor(request, media, form)
     return media_library(request, replacement_form=form)
+
+
+def render_media_editor(request, media, form):
+    return render(request, "store/management/media_edit.html", {
+        "section": "media", "item": media, "form": form,
+    })
 
 def media_library_row(media, *, form=None, usage=None):
     missing = not media.file or local_media_missing(media.file)
@@ -397,6 +414,7 @@ def media_library(request, form=None, replacement_form=None):
     return render(request, "store/management/media_library.html", {"section": "media", "media": rows, "media_form": form or SiteMediaForm()})
 
 @management_required
+@management_editor
 def page_content_form(request, page_id=None):
     page = get_object_or_404(PageContent, pk=page_id) if page_id else None
     from .legal import LEGAL_KEYS, edit_document
@@ -425,7 +443,7 @@ def page_content_form(request, page_id=None):
             else:
                 log_change(request, page, ADDITION if is_new else CHANGE, "Страница сохранена через CMS")
                 messages.success(request, "Страница сохранена.")
-                return redirect(f"{request.path}?tab={tab}" if not is_new else reverse("management_page_edit", args=[page.pk]))
+                return editor_saved(request, redirect(f"{request.path}?tab={tab}" if not is_new else reverse("management_page_edit", args=[page.pk])))
         if form.errors:
             messages.error(request, "Проверьте ошибки в форме.")
     else:
@@ -441,6 +459,8 @@ def page_content_form(request, page_id=None):
 
 @management_required
 def page_content_list(request):
+    from .legal import LEGAL_KEYS
+
     if request.GET.get("section") == "legal":
         from .legal import list_documents
 
@@ -463,6 +483,7 @@ def page_content_list(request):
         )
         page.display_name = page.title or page.get_page_display()
         page.is_protected = not page.is_custom
+        page.can_publish = page.is_custom or page.page not in LEGAL_KEYS
         children.setdefault(page.parent_id, []).append(page)
 
     def build_tree(parent_id=None, ancestors=frozenset()):
@@ -1054,6 +1075,7 @@ def page_builder_restore(request, page_id, revision_id):
     return JsonResponse({"saved": True, "structure": structure, "design": design})
 
 @management_required
+@management_editor
 def field_form(request, field_id=None):
     if field_id is None and request.GET.get("editor") == "rows" and request.method == "GET":
         return product_attribute_rows(request)
@@ -1067,7 +1089,7 @@ def field_form(request, field_id=None):
             field = form.save()
             log_change(request, field, ADDITION if field_id is None else CHANGE, "Поле сохранено через CMS")
             messages.success(request, "Поле сохранено.")
-            return redirect("management_fields")
+            return editor_saved(request, redirect("management_fields"), edit_url=reverse("management_field_edit", args=[field.pk]))
         messages.error(request, "Проверьте ошибки в форме.")
     else:
         form = AttributeDefinitionForm(instance=field)

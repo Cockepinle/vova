@@ -51,5 +51,28 @@
   search.addEventListener("input", filter);
   category.addEventListener("change", filter);
   picker.addEventListener("change", showSelection);
+  document.addEventListener("management-related-saved", event => {
+    const {field, id, name, category} = event.detail;
+    if (field !== "promotion-products" || !id || !name) return;
+    let entry = options.find(({input}) => input.value === id);
+    if (!entry) {
+      picker.querySelector("[data-promotion-no-products]")?.remove();
+      const row = document.createElement("div");
+      row.dataset.promotionOption = "";
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      Object.assign(input, {type: "checkbox", name: "products", value: id});
+      input.dataset.category = category;
+      label.append(input, " " + name);
+      row.append(label);
+      picker.querySelector("[data-promotion-empty]").before(row);
+      entry = {row, input, label: name};
+      options.push(entry);
+    }
+    entry.input.checked = true;
+    entry.input.dispatchEvent(new Event("change", {bubbles: true}));
+    filter();
+  });
+  filter();
   showSelection();
 })();

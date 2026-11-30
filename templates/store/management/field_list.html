@@ -6,17 +6,26 @@
   <section class="mgmt-card">
     <div class="card-header catalog-config-header">
       <p class="section-help">Поля добавляют товарам характеристики, например материал, размер или инструкцию. Значения заполняются в карточках товаров. Для фильтра на витрине поле нужно подключить к категории.</p>
-      <a class="primary-button" href="{% url 'management_field_new' %}">Добавить поле</a>
+      <a data-workspace-editor class="primary-button" href="{% url 'management_field_new' %}">Добавить поле</a>
     </div>
     <div class="table-wrap record-table-wrap">
-      <table class="mgmt-table record-table catalog-config-table">
-        <thead><tr><th>Название поля</th><th>Тип данных</th><th>Настройки</th><th>Порядок</th><th>Действия</th></tr></thead>
+      <table data-columns="field" class="mgmt-table workspace-table record-table catalog-config-table">
+        <thead><tr><th scope="col"><span class="sr-only">Действия</span></th><th>Название поля</th><th data-column="type">Тип данных</th><th data-column="settings">Настройки</th><th data-column="status">Статус</th><th data-column="order" data-column-secondary>Порядок</th></tr></thead>
         <tbody>
           {% for field in fields %}
             <tr>
+              <td><div class="catalog-config-actions">
+                <a class="workspace-action" data-workspace-editor title="Редактировать" aria-label="Редактировать" href="{% url 'management_field_edit' field.pk %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+
+                <form data-workspace-action method="post" action="{% url 'management_field_delete' field.pk %}"
+                      data-confirm="Удалить поле? Будут безвозвратно удалены сохранённые значения ({{ field.value_count }}) и связи с фильтрами категорий и группами модификаций. Сами товары сохранятся.">
+                  {% csrf_token %}
+                  <button class="workspace-action" type="submit" title="Удалить" aria-label="Удалить"   >{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+                </form>
+              </div></td>
               <td>
-                <a class="record-link" href="{% url 'management_field_edit' field.pk %}"><strong>{{ field.name }}</strong></a>
-                {% if not field.is_visible %}<small class="muted catalog-config-note">Скрыто</small>{% endif %}
+                <a data-workspace-editor class="record-link" href="{% url 'management_field_edit' field.pk %}"><strong>{{ field.name }}</strong></a>
+
               </td>
               <td data-label="Тип">{{ field.get_value_type_display }}{% if field.unit %}<small class="muted catalog-config-note">{{ field.unit }}</small>{% endif %}</td>
               <td data-label="Настройки">
@@ -26,18 +35,12 @@
                   <span class="variant-chip">Фильтр: {{ field.is_filterable|yesno:"да,нет" }}</span>
                 </div>
               </td>
+              <td data-label="Статус">{% include "store/management/visibility_action.html" with kind="field" record_id=field.pk visible=field.is_visible csrf_token=csrf_token only %}</td>
               <td data-label="Порядок"><span class="catalog-config-count">{{ field.sort_order }}</span></td>
-              <td><div class="catalog-config-actions">
-                <a class="ghost-button" href="{% url 'management_field_edit' field.pk %}">Изменить</a>
-                <form method="post" action="{% url 'management_field_delete' field.pk %}"
-                      onsubmit="return confirm('Удалить поле? Будут безвозвратно удалены сохранённые значения ({{ field.value_count }}) и связи с фильтрами категорий и группами модификаций. Сами товары сохранятся.');">
-                  {% csrf_token %}
-                  <button class="ghost-button danger-button" type="submit">Удалить</button>
-                </form>
-              </div></td>
+
             </tr>
           {% empty %}
-            <tr><td colspan="5">Поля ещё не созданы.</td></tr>
+            <tr><td colspan="6">Поля ещё не созданы.</td></tr>
           {% endfor %}
         </tbody>
       </table>
