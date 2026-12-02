@@ -3,7 +3,7 @@ from copy import copy
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.http import JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -248,6 +248,20 @@ def request_list(request):
             "status_choices": CustomerRequest.STATUS_CHOICES,
         },
     )
+
+@management_required
+@require_GET
+@never_cache
+def request_attachment(request, request_id):
+    attachment = get_object_or_404(CustomerRequest, pk=request_id).attachment
+    if not attachment:
+        raise Http404
+    try:
+        attachment.open("rb")
+    except FileNotFoundError as error:
+        raise Http404 from error
+    return FileResponse(attachment, as_attachment=True)
+
 
 @management_required
 @management_editor

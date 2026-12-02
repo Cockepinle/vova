@@ -57,7 +57,7 @@ def account_login(request):
     password = payload.get("password") or ""
     user = authenticate(request, username=email, password=password)
 
-    if not user:
+    if not user or user.is_staff or user.is_superuser:
         return JsonResponse({"error": "Неверный email или пароль"}, status=400)
 
     login(request, user)
@@ -210,7 +210,8 @@ def account_password_reset_request(request):
     if not email:
         return JsonResponse({"error": "Введите email"}, status=400)
 
-    user = User.objects.filter(email=email).first() or User.objects.filter(username=email).first()
+    customers = User.objects.filter(is_staff=False, is_superuser=False)
+    user = customers.filter(email=email).first() or customers.filter(username=email).first()
 
     if not user:
         return JsonResponse({"error": "Пользователь с таким email не найден"}, status=404)
@@ -244,7 +245,8 @@ def account_password_reset_confirm(request):
     if not verification:
         return JsonResponse({"error": "Неверный код восстановления"}, status=400)
 
-    user = User.objects.filter(email=email).first() or User.objects.filter(username=email).first()
+    customers = User.objects.filter(is_staff=False, is_superuser=False).select_for_update()
+    user = customers.filter(email=email).first() or customers.filter(username=email).first()
 
     if not user:
         return JsonResponse({"error": "Пользователь не найден"}, status=404)

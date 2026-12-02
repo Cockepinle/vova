@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from .common import ADVANTAGES, Category, Employee, JsonResponse, PageContent, Product, Promotion, SiteSettings, apply_common_context, category_filter_context, get_home_stats
 from .common import customer_prices, format_price, get_object_or_404, get_store_categories, get_store_products, get_store_products_queryset, product_image_url, product_search, render, require_GET, reverse, safe_site_setting, safe_site_settings, serialize_product
 from .common import settings, sort_products
+from ..access import has_section_access
 from ..pricing import resolve_product_price
 from ..services.accounts import get_favorite_ids
 from ..services.cart import get_cart_context
@@ -68,8 +69,7 @@ def custom_page(request, slug):
     page = get_object_or_404(PageContent, is_custom=True, slug=slug)
     preview = (
         request.GET.get("preview") == "1"
-        and request.user.is_authenticated
-        and request.user.is_staff
+        and has_section_access(request.user, "pages")
     )
     if not page.is_visible and not preview:
         from django.http import Http404
@@ -139,7 +139,7 @@ def catalog(request, slug=None):
     detail_product = None
     detail_is_hidden = False
     if slug:
-        preview = request.GET.get("preview") == "1" and request.user.is_authenticated and request.user.is_staff
+        preview = request.GET.get("preview") == "1" and has_section_access(request.user, "products")
         if preview:
             detail_product = get_object_or_404(
                 Product.objects.select_related("category__parent", "variant_group")

@@ -7,11 +7,13 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
 from django.db.models import Count
 from django.template.loader import render_to_string
 from django.utils.encoding import filepath_to_uri
 
+from ..access import has_section_access
 from ..models import Category, Employee, Product, ProductAttribute, ProductImage
 from ..uploads import MediaProviderError, MediaStorageUnavailable, local_media_missing
 from .editors import editor_saved, management_editor
@@ -150,7 +152,7 @@ def management_csrf_failure(request, reason=""):
 def media_access_error(request):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Срок действия сессии истёк. Войдите в систему повторно"}, status=401)
-    if not request.user.is_staff:
+    if not has_section_access(request.user, "media"):
         return JsonResponse({"error": "Недостаточно прав для загрузки файла"}, status=403)
     return None
 
@@ -417,7 +419,7 @@ def media_library(request, form=None, replacement_form=None):
 @management_editor
 def page_content_form(request, page_id=None):
     page = get_object_or_404(PageContent, pk=page_id) if page_id else None
-    from .legal import LEGAL_KEYS, edit_document
+    from .legal import LEGAL_KEYS, LEGAL_PERMISSION, edit_document
 
     if page and not page.is_custom and page.page in LEGAL_KEYS:
         return edit_document(request, page)
@@ -435,6 +437,8 @@ def page_content_form(request, page_id=None):
     if request.method == "POST":
         form = PageContentForm(request.POST, request.FILES, instance=page)
         if form.is_valid():
+            if form.cleaned_data["page"] in LEGAL_KEYS and not request.user.has_perm(LEGAL_PERMISSION):
+                raise PermissionDenied
             is_new = page is None
             try:
                 page = form.save()
@@ -930,6 +934,15 @@ def _working_blocks(page):
     return page.published_structure, page.published_design
 
 
+def builder_page(request, pages, page_id):
+    from .legal import LEGAL_KEYS
+
+    page = get_object_or_404(pages, pk=page_id)
+    if not page.is_custom and page.page in LEGAL_KEYS and not has_section_access(request.user, "legal"):
+        raise PermissionDenied
+    return page
+
+
 @management_required
 @require_http_methods(["GET", "POST"])
 def page_builder(request, page_id):
@@ -939,7 +952,7 @@ def page_builder(request, page_id):
     if request.method == "POST":
         try:
             with transaction.atomic():
-                page = get_object_or_404(PageContent.objects.select_for_update(), pk=page_id)
+                page = builder_page(request, PageContent.objects.select_for_update(), page_id)
                 if request.POST.get("version") != page.updated_at.isoformat():
                     raise ValueError("Страница уже изменена. Повторите действие с актуальной версией.")
                 structure, design = _working_blocks(page)
@@ -983,7 +996,7 @@ def page_builder(request, page_id):
                 url += f"?block={selected}"
         return redirect(url)
 
-    page = get_object_or_404(PageContent, pk=page_id)
+    page = builder_page(request, PageContent, page_id)
     structure, design = _working_blocks(page)
     rows = {row["path"]: row for row in _block_rows(structure)}
     selected = rows.get(request.GET.get("block"))
@@ -1018,7 +1031,7 @@ def page_builder(request, page_id):
 @management_required
 @require_POST
 def page_builder_save(request, page_id):
-    page = get_object_or_404(PageContent, pk=page_id)
+    page = builder_page(request, PageContent, page_id)
     if len(request.body) > 1024 * 1024:
         return HttpResponseBadRequest("Структура страницы не должна превышать 1 МБ.")
     try:
@@ -1064,7 +1077,7 @@ def page_builder_save(request, page_id):
 @management_required
 @require_POST
 def page_builder_restore(request, page_id, revision_id):
-    page = get_object_or_404(PageContent, pk=page_id)
+    page = builder_page(request, PageContent, page_id)
     revision = get_object_or_404(BuilderRevision, pk=revision_id, page=page)
     structure = sanitize_builder_structure(revision.structure)
     design = revision.design if isinstance(revision.design, dict) else {}

@@ -1,5 +1,37 @@
 (() => {
   const form = document.querySelector("[data-product-editor]");
+  const toolbar = document.querySelector("[data-product-toolbar]");
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--product-toolbar-height", toolbar.offsetHeight + "px");
+  }).observe(toolbar);
+  const volume = form.elements.namedItem("volume_m3");
+  const dimensions = ["length_mm", "width_mm", "height_mm"]
+    .map(name => form.elements.namedItem(name));
+  const hundred = 100n;
+  const volumeDenominator = 10n ** 15n;
+  function dimensionInHundredths(field) {
+    const value = field.value.trim().replace(",", ".");
+    if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return null;
+    const [whole = "0", fraction = ""] = value.split(".");
+    return BigInt(whole || "0") * hundred + BigInt((fraction + "00").slice(0, 2));
+  }
+  function updateVolume() {
+    const values = dimensions.map(dimensionInHundredths);
+    if (values.some(value => value === null)) {
+      volume.value = "";
+      return;
+    }
+    const scaledVolume = values[0] * values[1] * values[2];
+    const whole = scaledVolume / volumeDenominator;
+    const fraction = (scaledVolume % volumeDenominator).toString().padStart(15, "0").replace(/0+$/, "");
+    volume.value = fraction ? `${whole}.${fraction}` : String(whole);
+  }
+  dimensions.forEach(field => {
+    field.addEventListener("input", updateVolume);
+    field.addEventListener("change", updateVolume);
+  });
+  updateVolume();
+
   const name = form.elements.namedItem("name");
   const slug = form.elements.namedItem("slug");
   const isPublished = form.dataset.published === "1";

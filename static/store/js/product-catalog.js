@@ -10,6 +10,9 @@
   const selectedCount = bulk.querySelector("[data-catalog-selected]");
   const applyBulk = bulk.querySelector("[data-catalog-apply-bulk]");
   const bulkSelect = bulk.querySelector('select[name="action"]');
+  const categoryDialog = bulk.querySelector("[data-catalog-category-dialog]");
+  const categoryTarget = categoryDialog.querySelector("[name=category_id]");
+  const categoryAccept = categoryDialog.querySelector("[data-catalog-category-accept]");
   const mobile = matchMedia("(max-width: 900px)");
   const selected = new Set();
   const layoutKey = "management-catalog:" + document.body.dataset.managementUser;
@@ -52,7 +55,7 @@
     }
   });
   catalog.addEventListener("keydown", event => {
-    if (event.key === "Escape" && mobile.matches && !categories.hidden) {
+    if (event.key === "Escape" && !categoryDialog.open && mobile.matches && !categories.hidden) {
       toggleCategories(false);
       categoryButton.focus();
     }
@@ -69,6 +72,27 @@
     bulkSelect.disabled = !count;
     applyBulk.disabled = !count || !bulkSelect.value;
   }
+
+  function chooseCategory() {
+    const count = bulk.querySelectorAll("[name=ids]:checked").length;
+    if (!count || categoryDialog.open) return;
+    categoryDialog.querySelector("[data-catalog-category-count]").textContent = "Выбрано товаров: " + count;
+    categoryTarget.value = "";
+    categoryTarget.dispatchEvent(new Event("change"));
+    categoryDialog.showModal();
+  }
+
+  categoryTarget.addEventListener("change", () => { categoryAccept.disabled = !categoryTarget.value; });
+  categoryDialog.querySelector("[data-catalog-category-cancel]").addEventListener("click", () => categoryDialog.close());
+  bulk.addEventListener("submit", event => {
+    if (bulkSelect.value !== "change_category") return;
+    if (event.submitter === categoryAccept && categoryDialog.open && categoryTarget.value) {
+      categoryDialog.close();
+    } else {
+      event.preventDefault();
+      chooseCategory();
+    }
+  });
   function releaseBrokenPhotos() {
     for (const photo of table.querySelectorAll("[data-catalog-photo]")) {
       if (photo.complete && !photo.naturalWidth) photo.hidden = true;
@@ -95,6 +119,7 @@
       trackCheck(control);
     }
     updateCheckAll();
+    if (control === bulkSelect && bulkSelect.value === "change_category") chooseCategory();
   });
 
   function syncRows(updated) {

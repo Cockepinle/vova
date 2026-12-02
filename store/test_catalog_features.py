@@ -1258,7 +1258,10 @@ class CatalogFeaturesTests(TestCase):
         self.assertEqual(self.product.volume_m3, Decimal('0'))
         self.product.length_mm = None
         self.assertIsNone(self.product.volume_m3)
-        Product.objects.filter(pk=self.product.pk).update(length_mm=Decimal('125.5'), width_mm=Decimal('60.25'), height_mm=Decimal('2.5'))
+        self.product.length_mm = Decimal('125.5')
+        self.product.width_mm = Decimal('60.25')
+        self.product.height_mm = Decimal('2.5')
+        self.product.save(update_fields=['length_mm', 'width_mm', 'height_mm'])
         self.product.refresh_from_db()
         self.assertEqual(self.product.volume_m3, Decimal('0.0000189034375'))
 

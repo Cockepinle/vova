@@ -40,7 +40,8 @@ class AdminLoginSecurityTests(TestCase):
             path="/admin/login/",
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("admin:index"))
+        self.assertEqual(response["Location"], reverse("management_dashboard"))
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 403)
         attempt = AdminLoginAttempt.objects.latest("created_at")
         self.assertEqual(attempt.outcome, AdminLoginAttempt.OUTCOME_SUCCESS)
         self.assertEqual(attempt.user, self.staff)

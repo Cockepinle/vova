@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from ..access import SECTION_LABELS, has_section_access
 from .editors import editor_saved, management_editor
 from .common import ADDITION, AttributeDefinition, CHANGE, Category, Count, CustomerRequest, DELETION, DeliveryMethod, DeliveryMethodForm, Employee
 from .common import EmployeeForm, LogEntry, Order, Paginator, PaymentMethod, PaymentMethodForm, Product, Promotion, PromotionForm, Q, Sum
@@ -203,30 +204,36 @@ def employee_bulk_action(request):
 
 @management_required
 def dashboard(request):
-    processing_statuses = [Order.STATUS_PROCESSING, Order.STATUS_INVOICED, Order.STATUS_PAID]
-    revenue_total = Order.objects.aggregate(total=Sum("total"))["total"] or Decimal("0.00")
-    stats = {
-        "products": Product.objects.count(),
-        "published": Product.objects.filter(status=Product.STATUS_PUBLISHED).count(),
-        "drafts": Product.objects.filter(status=Product.STATUS_DRAFT).count(),
-        "fields": AttributeDefinition.objects.count(),
-        "categories": Category.objects.count(),
-        "employees": Employee.objects.count(),
-        "requests": CustomerRequest.objects.count(),
-        "orders": Order.objects.count(),
-        "new_orders": Order.objects.filter(status__in=[Order.STATUS_NEW, Order.STATUS_CHECKOUT_STARTED]).count(),
-        "orders_processing": Order.objects.filter(status__in=processing_statuses).count(),
-        "processing_orders": Order.objects.filter(status__in=processing_statuses).count(),
-        "sales_total": revenue_total,
-        "revenue": revenue_total,
-    }
-    stats["orders_in_processing"] = stats["processing_orders"]
-    stats["new_orders_count"] = stats["new_orders"]
-
-    recent_products = Product.objects.select_related("category").order_by("-updated_at")[:8]
-    recent_orders = Order.objects.select_related("user").order_by("-created_at")[:8]
-    categories = Category.objects.annotate(product_count=Count("products")).order_by("name")[:8]
-    history = LogEntry.objects.select_related("user", "content_type").order_by("-action_time")[:10]
+    access = {key for key in SECTION_LABELS if has_section_access(request.user, key)}
+    stats = {}
+    recent_products = recent_orders = categories = history = ()
+    for key, model in {"fields": AttributeDefinition, "categories": Category,
+                       "employees": Employee, "requests": CustomerRequest}.items():
+        if key in access:
+            stats[key] = model.objects.count()
+    if "products" in access:
+        stats.update(
+            products=Product.objects.count(),
+            published=Product.objects.filter(status=Product.STATUS_PUBLISHED).count(),
+            drafts=Product.objects.filter(status=Product.STATUS_DRAFT).count(),
+        )
+        recent_products = Product.objects.select_related("category").order_by("-updated_at")[:8]
+    if "categories" in access:
+        categories = Category.objects.annotate(product_count=Count("products")).order_by("name")[:8]
+    if "orders" in access:
+        processing_statuses = [Order.STATUS_PROCESSING, Order.STATUS_INVOICED, Order.STATUS_PAID]
+        processing = Order.objects.filter(status__in=processing_statuses).count()
+        revenue = Order.objects.aggregate(total=Sum("total"))["total"] or Decimal("0.00")
+        new_orders = Order.objects.filter(status__in=[Order.STATUS_NEW, Order.STATUS_CHECKOUT_STARTED]).count()
+        stats.update(
+            orders=Order.objects.count(), new_orders=new_orders, new_orders_count=new_orders,
+            orders_processing=processing, processing_orders=processing, orders_in_processing=processing,
+            sales_total=revenue, revenue=revenue,
+        )
+        recent_orders = Order.objects.select_related("user").order_by("-created_at")[:8]
+    show_history = set(SECTION_LABELS) <= access and has_section_access(request.user, "legal")
+    if show_history:
+        history = LogEntry.objects.select_related("user", "content_type").order_by("-action_time")[:10]
 
     return render(
         request,
@@ -238,6 +245,7 @@ def dashboard(request):
             "recent_orders": recent_orders,
             "categories": categories,
             "history": history,
+            "show_history": show_history,
         },
     )
 

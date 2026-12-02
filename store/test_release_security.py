@@ -47,7 +47,7 @@ class ReleaseSecurityTests(TestCase):
     def test_cms_changes_require_staff_post_and_csrf(self):
         users = get_user_model()
         customer = users.objects.create_user("customer-release")
-        staff = users.objects.create_user("staff-release", is_staff=True)
+        staff = users.objects.create_user("staff-release", is_staff=True, is_superuser=True)
         employee = Employee.objects.create(name="Employee", role="Sales")
         url = reverse("management_employee_duplicate", args=[employee.pk])
         client = Client(enforce_csrf_checks=True)
@@ -100,7 +100,7 @@ class ReleaseSecurityTests(TestCase):
         self.assertNotIn("password", active.payload)
 
     def test_multiple_products_without_a_sku_can_be_saved_and_duplicated(self):
-        self.client.force_login(get_user_model().objects.create_user("sku-manager", is_staff=True))
+        self.client.force_login(get_user_model().objects.create_user("sku-manager", is_staff=True, is_superuser=True))
         category = Category.objects.create(name="Release audit")
         for index in range(2):
             product = Product.objects.create(category=category, name=f"Box {index}", price=10)

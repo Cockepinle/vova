@@ -9,7 +9,7 @@ from .models import AttributeDefinition, Category, Product, ProductAttribute, Va
 class CatalogConfigurationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.staff = get_user_model().objects.create_user("catalog-manager", is_staff=True)
+        cls.staff = get_user_model().objects.create_user("catalog-manager", is_staff=True, is_superuser=True)
         cls.category = Category.objects.create(name="Упаковка для теста")
         cls.product = Product.objects.create(category=cls.category, name="Белая коробка", sku="WHITE-01", price=15, status=Product.STATUS_PUBLISHED)
         cls.other = Product.objects.create(category=cls.category, name="Крафтовая коробка", sku="KRAFT-01", price=16, status=Product.STATUS_PUBLISHED)

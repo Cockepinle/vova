@@ -3,6 +3,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
 from django.db import models
+
+from ..access import SECTION_LABELS
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -109,6 +111,10 @@ class AdminLoginAttempt(models.Model):
         verbose_name = "Попытка входа в админку"
         verbose_name_plural = "Журнал входов в админку"
         ordering = ["-created_at"]
+        permissions = [
+            (f"access_management_{section}", f"Доступ к разделу «{label}»")
+            for section, label in SECTION_LABELS.items()
+        ]
 
 class Employee(models.Model):
     STATUS_PUBLISHED = "published"

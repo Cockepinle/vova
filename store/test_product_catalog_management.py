@@ -1,4 +1,8 @@
+from unittest.mock import patch
+
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 from django.test import Client, TestCase
 from django.urls import reverse
 
@@ -8,7 +12,7 @@ from .models import Category, Product
 class ProductCatalogManagementTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.staff = get_user_model().objects.create_user("catalog-staff", is_staff=True)
+        cls.staff = get_user_model().objects.create_user("catalog-staff", is_staff=True, is_superuser=True)
         cls.customer = get_user_model().objects.create_user("catalog-customer")
         cls.parent = Category.objects.create(name="Упаковка")
         cls.child = Category.objects.create(name="Бумага", parent=cls.parent)
@@ -107,3 +111,51 @@ class ProductCatalogManagementTests(TestCase):
         response = strict.post(self.bulk_url, data, headers={"X-CSRFToken": token})
         self.assertEqual(response.json()["status"], Product.STATUS_DRAFT)
         self.assertNotContains(strict.get(self.catalog_url, filters), f'data-product-row="{self.product.pk}"')
+
+    def test_bulk_category_changes_only_the_category_and_updates_filtered_list(self):
+        destination = Category.objects.create(name="Плотная бумага", parent=Category.objects.create(name="Другой раздел"))
+        other = Product.objects.create(category=self.child, name="Коробка", price=16, stock_quantity=7)
+        ids = [self.product.pk, other.pk]
+        products = Product.objects.filter(pk__in=ids).order_by("pk")
+        before = list(products.values())
+        self.assertContains(self.client.get(self.catalog_url), destination.parent.name + " / " + destination.name)
+        response = self.client.post(self.bulk_url, {
+            "action": "change_category", "ids": ids, "category_id": destination.pk,
+        }, follow=True)
+        self.assertContains(response, "Изменено товаров: 2 из 2")
+        self.assertEqual(list(products.values()), [{**row, "category_id": destination.pk} for row in before])
+        self.assertNotContains(self.client.get(self.catalog_url, {"category": self.child.pk}), self.product.name)
+        self.assertContains(self.client.get(self.catalog_url, {"category": destination.pk}), self.product.name)
+
+    def test_bulk_category_validates_ids_and_rolls_back_on_error(self):
+        other = Product.objects.create(category=self.child, name="Коробка", price=16)
+        ids = [self.product.pk, other.pk]
+        data = {"action": "change_category", "ids": ids, "category_id": self.parent.pk}
+        for invalid in (
+            {"ids": []}, {"ids": [self.product.pk, "not-an-id"]},
+            {"ids": [self.product.pk, 999999]}, {"ids": [self.product.pk] * 2},
+            {"category_id": 999999}, {"category_id": "9223372036854775808"},
+        ):
+            with self.subTest(invalid=invalid):
+                response = self.client.post(self.bulk_url, {**data, **invalid}, follow=True)
+                self.assertContains(response, "mgmt-message error")
+                self.assertEqual(Product.objects.filter(pk__in=ids, category=self.child).count(), 2)
+
+        from .cms.products import log_change
+
+        def fail_second_audit(request, product, *args):
+            if product.pk == other.pk:
+                raise IntegrityError("audit failure")
+            return log_change(request, product, *args)
+
+        with patch("store.cms.products.log_change", side_effect=fail_second_audit), self.assertLogs("store.cms.products", "ERROR"):
+            response = self.client.post(self.bulk_url, data, follow=True)
+        self.assertContains(response, "Не удалось изменить категории товаров")
+        self.assertEqual(Product.objects.filter(pk__in=ids, category=self.child).count(), 2)
+        self.assertFalse(LogEntry.objects.filter(user=self.staff).exists())
+        self.client.post(self.bulk_url, data)
+        self.assertEqual(LogEntry.objects.filter(user=self.staff).count(), 2)
+
+        restricted = get_user_model().objects.create_user("restricted-catalog-staff", is_staff=True)
+        self.client.force_login(restricted)
+        self.assertEqual(self.client.post(self.bulk_url, data).status_code, 403)

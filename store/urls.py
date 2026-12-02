@@ -1,7 +1,9 @@
 from django.urls import path
 
 from . import cms_views, views
+from .cms.customers import request_attachment
 from .cms.editors import record_visibility
+from .cms.users import staff_form, staff_list
 
 
 urlpatterns = [
@@ -41,6 +43,9 @@ urlpatterns = [
     path("management/login/", cms_views.ManagementLoginView.as_view(), name="management_login"),
     path("management/logout/", cms_views.management_logout, name="management_logout"),
     path("management/", cms_views.dashboard, name="management_dashboard"),
+    path("management/users/", staff_list, name="management_users"),
+    path("management/users/new/", staff_form, name="management_user_new"),
+    path("management/users/<int:user_id>/edit/", staff_form, name="management_user_edit"),
     path("management/actions/<str:kind>/<int:record_id>/visibility/", record_visibility, name="management_record_visibility"),
     path("management/products/", cms_views.product_list, name="management_products"),
     path("management/products/new/", cms_views.product_form, name="management_product_new"),
@@ -105,6 +110,7 @@ urlpatterns = [
     path("management/media/api/upload/", cms_views.media_library_upload_api, name="management_media_upload_api"),
     path("management/requests/", cms_views.request_list, name="management_requests"),
     path("management/requests/<int:request_id>/", cms_views.request_detail, name="management_request_detail"),
+    path("management/requests/<int:request_id>/attachment/", request_attachment, name="management_request_attachment"),
     path("management/requests/bulk/", cms_views.request_bulk_action, name="management_request_bulk"),
     path("management/pages/", cms_views.page_content_list, name="management_pages"),
     path("management/pages/reorder/", cms_views.page_content_reorder, name="management_page_reorder"),

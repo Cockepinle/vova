@@ -4,19 +4,20 @@
 
 {% block content %}
   <section class="stats-grid">
-    <article><span>Товары</span><strong>{{ stats.products }}</strong></article>
-    <article><span>Опубликовано</span><strong>{{ stats.published }}</strong></article>
-    <article><span>Черновики</span><strong>{{ stats.drafts }}</strong></article>
-    <article><span>Категории</span><strong>{{ stats.categories }}</strong></article>
-    <article><span>Заказы</span><strong>{{ stats.orders }}</strong></article>
-    <article><span>Новые заказы</span><strong>{{ stats.new_orders }}</strong></article>
-    <article><span>В обработке</span><strong>{{ stats.processing_orders }}</strong></article>
-    <article><span>Сотрудники</span><strong>{{ stats.employees }}</strong></article>
-    <article><span>Заявки</span><strong>{{ stats.requests }}</strong></article>
-    <article><span>Пользовательские поля</span><strong>{{ stats.fields }}</strong></article>
-    <article><span>Выручка</span><strong>{{ stats.revenue }} ₽</strong></article>
+    {% if management_access.products %}<article><span>Товары</span><strong>{{ stats.products }}</strong></article>{% endif %}
+    {% if management_access.products %}<article><span>Опубликовано</span><strong>{{ stats.published }}</strong></article>{% endif %}
+    {% if management_access.products %}<article><span>Черновики</span><strong>{{ stats.drafts }}</strong></article>{% endif %}
+    {% if management_access.categories %}<article><span>Категории</span><strong>{{ stats.categories }}</strong></article>{% endif %}
+    {% if management_access.orders %}<article><span>Заказы</span><strong>{{ stats.orders }}</strong></article>{% endif %}
+    {% if management_access.orders %}<article><span>Новые заказы</span><strong>{{ stats.new_orders }}</strong></article>{% endif %}
+    {% if management_access.orders %}<article><span>В обработке</span><strong>{{ stats.processing_orders }}</strong></article>{% endif %}
+    {% if management_access.employees %}<article><span>Сотрудники</span><strong>{{ stats.employees }}</strong></article>{% endif %}
+    {% if management_access.requests %}<article><span>Заявки</span><strong>{{ stats.requests }}</strong></article>{% endif %}
+    {% if management_access.fields %}<article><span>Пользовательские поля</span><strong>{{ stats.fields }}</strong></article>{% endif %}
+    {% if management_access.orders %}<article><span>Выручка</span><strong>{{ stats.revenue }} ₽</strong></article>{% endif %}
   </section>
 
+  {% if management_access.orders %}
   <section class="mgmt-card">
     <div class="card-header">
       <h2>Последние заказы</h2>
@@ -41,7 +42,9 @@
       </table>
     </div>
   </section>
+  {% endif %}
 
+  {% if management_access.products %}
   <section class="mgmt-card">
     <div class="card-header">
       <h2>Недавно обновлённые товары</h2>
@@ -66,7 +69,9 @@
       </table>
     </div>
   </section>
+  {% endif %}
 
+  {% if show_history %}
   <section class="mgmt-card history-card">
     <div class="card-header">
       <h2>История изменений</h2>
@@ -83,4 +88,5 @@
       {% endfor %}
     </div>
   </section>
+  {% endif %}
 {% endblock %}

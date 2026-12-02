@@ -531,6 +531,21 @@ textarea:focus {
   grid-column: 1 / -1;
 }
 
+.staff-account-fields label:has(+ input[type="checkbox"]),
+.staff-permissions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-account-fields input[type="checkbox"],
+.staff-permissions input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  flex: 0 0 18px;
+}
+
 .dynamic-multiple-field {
   display: grid;
   gap: 10px;

@@ -11,7 +11,7 @@ from .models import AttributeDefinition, Category, CustomerPrice, Product, Varia
 class ProductEditorTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.staff = get_user_model().objects.create_user("product-editor", is_staff=True)
+        cls.staff = get_user_model().objects.create_user("product-editor", is_staff=True, is_superuser=True)
         cls.category = Category.objects.create(name="Упаковка")
         cls.other = Product.objects.create(category=cls.category, name="Товар", price=10, status="published")
 
@@ -159,6 +159,27 @@ class ProductEditorTests(TestCase):
         self.assertRedirects(response, reverse("management_product_edit", args=[product.pk]))
         self.assertEqual(product.h1, title)
         self.assertEqual(product.seo_title, title)
+
+    def test_volume_is_calculated_and_saved_on_create_and_edit(self):
+        response = self.client.post(reverse("management_product_new"), self.product_data(
+            name="Короб с габаритами", length_mm="400", width_mm="300", height_mm="200",
+        ))
+        self.assertEqual(response.status_code, 302)
+        product = Product.objects.get(name="Короб с габаритами")
+        self.assertEqual(product.volume_m3, Decimal("0.024"))
+
+        response = self.client.post(reverse("management_product_edit", args=[product.pk]), self.product_data(
+            name=product.name, length_mm="500", width_mm="400", height_mm="300",
+        ))
+        self.assertEqual(response.status_code, 302)
+        product.refresh_from_db()
+        self.assertEqual(product.volume_m3, Decimal("0.060"))
+
+        response = self.client.post(reverse("management_product_edit", args=[product.pk]), self.product_data(
+            name=product.name, length_mm="invalid", width_mm="400", height_mm="300",
+        ))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Product.objects.get(pk=product.pk).volume_m3, Decimal("0.060"))
 
     def test_product_save_includes_staged_price_changes_without_removing_others(self):
         buyer = get_user_model().objects.create_user("buyer")

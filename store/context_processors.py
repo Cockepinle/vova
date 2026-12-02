@@ -1,3 +1,4 @@
+from .access import SECTION_PERMISSIONS, has_section_access
 from .models import Category, PageContent, SiteSettings
 from .seo import metadata
 
@@ -43,7 +44,12 @@ def site_content(request):
             pages["custom_page"] = page
     if key == "product_detail":
         key = "catalog"
-    if key and key.startswith("management_"):
+    management_access = {}
+    if key and key.startswith("management_") and request.user.is_staff:
+        management_access = {
+            section: has_section_access(request.user, section) for section in SECTION_PERMISSIONS
+        }
+    if management_access.get("orders"):
         from .models import Order
         new_orders_count = Order.objects.filter(status__in=[Order.STATUS_NEW, Order.STATUS_CHECKOUT_STARTED]).count()
     current_page = pages.get(key)
@@ -51,8 +57,7 @@ def site_content(request):
     builder_design = {}
     preview_builder = (
         request.GET.get("preview_builder") == "1"
-        and request.user.is_authenticated
-        and request.user.is_staff
+        and has_section_access(request.user, "pages")
     )
     if preview_builder and current_page and not current_page.pk:
         current_page = PageContent.objects.filter(page=key, is_custom=False).first() or current_page
@@ -72,4 +77,5 @@ def site_content(request):
         "page_content": pages,
         "footer_categories": footer_categories,
         "new_orders_count": new_orders_count,
+        "management_access": management_access,
     }

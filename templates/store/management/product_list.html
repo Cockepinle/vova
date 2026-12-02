@@ -2,7 +2,7 @@
 
 {% load static %}
 {% block management_styles %}
-  <link rel="stylesheet" href="{% static 'store/css/product-catalog.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'store/css/product-catalog.css' %}?v=3">
 {% endblock %}
 {% block heading %}Товары{% endblock %}
 
@@ -75,11 +75,26 @@
                 <option value="published">Опубликовать</option>
                 <option value="draft">В черновик</option>
                 <option value="hidden">Скрыть</option>
+                {% if categories %}<option value="change_category">Изменить категорию</option>{% endif %}
                 <option value="delete">Удалить</option>
               </select>
               <button class="ghost-button" type="submit" data-catalog-apply-bulk data-workspace-action data-confirm="Применить действие к выбранным товарам?">Выполнить</button>
 
             </div>
+            <dialog class="action-confirmation catalog-category-dialog" data-catalog-category-dialog
+                    aria-labelledby="catalog-category-title" aria-describedby="catalog-category-count">
+              <h2 id="catalog-category-title">Изменить категорию</h2>
+              <p id="catalog-category-count" data-catalog-category-count></p>
+              <label for="catalog-category-target">Категория назначения</label>
+              <select name="category_id" id="catalog-category-target">
+                <option value="">Выберите категорию</option>
+                {% for item in categories %}<option value="{{ item.pk }}">{{ item.tree_label }}</option>{% endfor %}
+              </select>
+              <div class="action-confirmation-buttons">
+                <button class="ghost-button" type="button" data-catalog-category-cancel autofocus>Отмена</button>
+                <button class="primary-button" type="submit" data-workspace-action data-catalog-category-accept disabled>Подтвердить</button>
+              </div>
+            </dialog>
 
             <div class="table-wrap catalog-table-wrap" tabindex="0" role="region" aria-label="Таблица товаров">
               <table data-columns="products" class="mgmt-table">
@@ -102,9 +117,9 @@
       </div>
     </section>
 
-  {% include "store/management/list_editor.html" with editor_id="catalog-editor" editor_heading="Редактирование товара" editor_frame_title="Форма товара" only %}
+  {% include "store/management/list_editor.html" with editor_id="catalog-editor" editor_heading="Редактирование товара" editor_frame_title="Форма товара" top_actions=True only %}
 {% endblock %}
 
 {% block management_scripts %}
-  <script src="{% static 'store/js/product-catalog.js' %}?v=2"></script>
+  <script src="{% static 'store/js/product-catalog.js' %}?v=3"></script>
 {% endblock %}

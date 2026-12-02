@@ -7,8 +7,8 @@
     <meta name="robots" content="noindex,nofollow">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Панель управления{% endblock %} · PakLine</title>
-    <link rel="stylesheet" href="{% static 'store/css/management.css' %}?v=59">
-    <link rel="stylesheet" href="{% static 'store/css/management-editor.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'store/css/management.css' %}?v=60">
+    <link rel="stylesheet" href="{% static 'store/css/management-editor.css' %}?v=3">
     {% block management_styles %}{% endblock %}
     <link rel="stylesheet" href="{% static 'store/css/management-design.css' %}?v=3">
   </head>
@@ -39,51 +39,72 @@
           <a class="nav-link {% if section == 'dashboard' %}active{% endif %}" href="{% url 'management_dashboard' %}" title="Обзор">
             <svg class="nav-icon"><use href="#nav-home"/></svg><span class="nav-label">Обзор</span>
           </a>
-          <details class="nav-group" {% if section == 'products' or section == 'categories' or section == 'orders' or section == 'promotions' or section == 'variants' or section == 'customers' %}open{% endif %}>
+          {% if management_access.orders or management_access.requests %}
+          <details class="nav-group" {% if section == 'orders' or section == 'requests' %}open{% endif %}>
+            <summary aria-label="Управление заказами"><svg class="nav-icon" aria-hidden="true"><use href="#nav-order"/></svg><span class="nav-label">Управление заказами</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+              {% if management_access.orders %}<a class="nav-link {% if section == 'orders' %}active{% endif %}" href="{% url 'management_orders' %}" title="Заказы"><svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Заказы</span>{% if new_orders_count %}<span class="nav-badge">{{ new_orders_count }}</span>{% endif %}</a>{% endif %}
+              {% if management_access.requests %}<a class="nav-link {% if section == 'requests' %}active{% endif %}" href="{% url 'management_requests' %}" title="Запросы КП"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Запросы КП</span></a>{% endif %}
+            </div>
+          </details>
+          {% endif %}
+          {% if management_access.users %}
+          <a class="nav-link {% if section == 'users' %}active{% endif %}" href="{% url 'management_users' %}" title="Управление пользователями">
+            <svg class="nav-icon"><use href="#nav-users"/></svg><span class="nav-label">Управление пользователями</span>
+          </a>
+          {% endif %}
+          {% if management_access.products or management_access.categories or management_access.promotions or management_access.variants or management_access.customers %}
+          <details class="nav-group" {% if section == 'products' or section == 'categories' or section == 'promotions' or section == 'variants' or section == 'customers' %}open{% endif %}>
             <summary aria-label="Каталог"><svg class="nav-icon" aria-hidden="true"><use href="#nav-box"/></svg><span class="nav-label">Каталог</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
-              <a class="nav-link {% if section == 'products' %}active{% endif %}" href="{% url 'management_products' %}" title="Товары"><svg class="nav-icon"><use href="#nav-box"/></svg><span class="nav-label">Товары</span></a>
-              <a class="nav-link {% if section == 'categories' %}active{% endif %}" href="{% url 'management_categories' %}" title="Категории"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Категории</span></a>
-              <a class="nav-link {% if section == 'orders' %}active{% endif %}" href="{% url 'management_orders' %}" title="Заказы"><svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Заказы</span>{% if new_orders_count %}<span class="nav-badge">{{ new_orders_count }}</span>{% endif %}</a>
-              <a class="nav-link {% if section == 'promotions' %}active{% endif %}" href="{% url 'management_promotions' %}" title="Акции"><svg class="nav-icon"><use href="#nav-tag"/></svg><span class="nav-label">Акции</span></a>
-              <a class="nav-link {% if section == 'variants' %}active{% endif %}" href="{% url 'management_variant_groups' %}" title="Модификации"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Модификации</span></a>
-              <a class="nav-link {% if section == 'customers' %}active{% endif %}" href="{% url 'management_customers' %}" title="Покупатели"><svg class="nav-icon"><use href="#nav-users"/></svg><span class="nav-label">Покупатели</span></a>
+              {% if management_access.products %}<a class="nav-link {% if section == 'products' %}active{% endif %}" href="{% url 'management_products' %}" title="Товары"><svg class="nav-icon"><use href="#nav-box"/></svg><span class="nav-label">Товары</span></a>{% endif %}
+              {% if management_access.categories %}<a class="nav-link {% if section == 'categories' %}active{% endif %}" href="{% url 'management_categories' %}" title="Категории"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Категории</span></a>{% endif %}
+              {% if management_access.promotions %}<a class="nav-link {% if section == 'promotions' %}active{% endif %}" href="{% url 'management_promotions' %}" title="Акции"><svg class="nav-icon"><use href="#nav-tag"/></svg><span class="nav-label">Акции</span></a>{% endif %}
+              {% if management_access.variants %}<a class="nav-link {% if section == 'variants' %}active{% endif %}" href="{% url 'management_variant_groups' %}" title="Модификации"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Модификации</span></a>{% endif %}
+              {% if management_access.customers %}<a class="nav-link {% if section == 'customers' %}active{% endif %}" href="{% url 'management_customers' %}" title="Покупатели"><svg class="nav-icon"><use href="#nav-users"/></svg><span class="nav-label">Покупатели</span></a>{% endif %}
             </div>
           </details>
-          <details class="nav-group" {% if section == 'settings' or section == 'pages' or section == 'media' or section == 'employees' or section == 'requests' or section == 'fields' %}open{% endif %}>
+          {% endif %}
+          {% if management_access.settings or management_access.pages or management_access.media or management_access.employees or management_access.fields %}
+          <details class="nav-group" {% if section == 'settings' or section == 'pages' or section == 'media' or section == 'employees' or section == 'fields' %}open{% endif %}>
             <summary aria-label="Управление сайтом"><svg class="nav-icon" aria-hidden="true"><use href="#nav-page"/></svg><span class="nav-label">Управление сайтом</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
-              <a class="nav-link {% if content_section == 'settings' %}active{% endif %}" href="{% url 'management_settings' %}" title="Основные настройки"><svg class="nav-icon"><use href="#nav-settings"/></svg><span class="nav-label">Основные настройки</span></a>
-              <a class="nav-link {% if content_section == 'brand' %}active{% endif %}" href="{% url 'management_settings' %}?tab=brand" title="Логотип и оформление"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Логотип и оформление</span></a>
-              <a class="nav-link {% if content_section == 'banners' %}active{% endif %}" href="{% url 'management_pages' %}?section=banners" title="Баннеры"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Баннеры</span></a>
-              <a class="nav-link {% if content_section == 'texts' %}active{% endif %}" href="{% url 'management_pages' %}" title="Тексты страниц"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Тексты страниц</span></a>
-              {% if perms.store.change_pagecontent %}<a class="nav-link {% if content_section == 'legal' %}active{% endif %}" href="{% url 'management_pages' %}?section=legal" title="Юридические документы"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Юридические документы</span></a>{% endif %}
-              <a class="nav-link {% if content_section == 'images' %}active{% endif %}" href="{% url 'management_pages' %}?section=images" title="Изображения страниц"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Изображения страниц</span></a>
-              <a class="nav-link {% if content_section == 'blocks' %}active{% endif %}" href="{% url 'management_pages' %}?section=blocks" title="Информационные блоки"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Информационные блоки</span></a>
-              <a class="nav-link {% if section == 'media' %}active{% endif %}" href="{% url 'management_media' %}" title="Медиатека"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Медиатека</span></a>
-              <a class="nav-link {% if section == 'employees' %}active{% endif %}" href="{% url 'management_employees' %}" title="Сотрудники"><svg class="nav-icon"><use href="#nav-users"/></svg><span class="nav-label">Сотрудники</span></a>
-              <a class="nav-link {% if section == 'requests' %}active{% endif %}" href="{% url 'management_requests' %}" title="Запросы на КП"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Запросы на КП</span></a>
-              <a class="nav-link {% if section == 'fields' %}active{% endif %}" href="{% url 'management_fields' %}" title="Поля товаров"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Поля товаров</span></a>
+              {% if management_access.settings %}<a class="nav-link {% if content_section == 'settings' %}active{% endif %}" href="{% url 'management_settings' %}" title="Основные настройки"><svg class="nav-icon"><use href="#nav-settings"/></svg><span class="nav-label">Основные настройки</span></a>{% endif %}
+              {% if management_access.settings %}<a class="nav-link {% if content_section == 'brand' %}active{% endif %}" href="{% url 'management_settings' %}?tab=brand" title="Логотип и оформление"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Логотип и оформление</span></a>{% endif %}
+              {% if management_access.pages %}<a class="nav-link {% if content_section == 'banners' %}active{% endif %}" href="{% url 'management_pages' %}?section=banners" title="Баннеры"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Баннеры</span></a>{% endif %}
+              {% if management_access.pages %}<a class="nav-link {% if content_section == 'texts' %}active{% endif %}" href="{% url 'management_pages' %}" title="Тексты страниц"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Тексты страниц</span></a>{% endif %}
+              {% if management_access.pages and management_access.legal %}<a class="nav-link {% if content_section == 'legal' %}active{% endif %}" href="{% url 'management_pages' %}?section=legal" title="Юридические документы"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Юридические документы</span></a>{% endif %}
+              {% if management_access.pages %}<a class="nav-link {% if content_section == 'images' %}active{% endif %}" href="{% url 'management_pages' %}?section=images" title="Изображения страниц"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Изображения страниц</span></a>{% endif %}
+              {% if management_access.pages %}<a class="nav-link {% if content_section == 'blocks' %}active{% endif %}" href="{% url 'management_pages' %}?section=blocks" title="Информационные блоки"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Информационные блоки</span></a>{% endif %}
+              {% if management_access.media %}<a class="nav-link {% if section == 'media' %}active{% endif %}" href="{% url 'management_media' %}" title="Медиатека"><svg class="nav-icon"><use href="#nav-image"/></svg><span class="nav-label">Медиатека</span></a>{% endif %}
+              {% if management_access.employees %}<a class="nav-link {% if section == 'employees' %}active{% endif %}" href="{% url 'management_employees' %}" title="Сотрудники"><svg class="nav-icon"><use href="#nav-users"/></svg><span class="nav-label">Сотрудники</span></a>{% endif %}
+              {% if management_access.fields %}<a class="nav-link {% if section == 'fields' %}active{% endif %}" href="{% url 'management_fields' %}" title="Поля товаров"><svg class="nav-icon"><use href="#nav-grid"/></svg><span class="nav-label">Поля товаров</span></a>{% endif %}
             </div>
           </details>
+          {% endif %}
+          {% if management_access.payment_methods or management_access.delivery_methods %}
           <details class="nav-group" {% if section == 'payment_methods' or section == 'delivery_methods' %}open{% endif %}>
             <summary aria-label="Настройки магазина"><svg class="nav-icon" aria-hidden="true"><use href="#nav-settings"/></svg><span class="nav-label">Настройки магазина</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
-              <a class="nav-link {% if section == 'payment_methods' %}active{% endif %}" href="{% url 'management_payment_methods' %}" title="Оплата"><svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Оплата</span></a>
-              <a class="nav-link {% if section == 'delivery_methods' %}active{% endif %}" href="{% url 'management_delivery_methods' %}" title="Доставка"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Доставка</span></a>
+              {% if management_access.payment_methods %}<a class="nav-link {% if section == 'payment_methods' %}active{% endif %}" href="{% url 'management_payment_methods' %}" title="Оплата"><svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Оплата</span></a>{% endif %}
+              {% if management_access.delivery_methods %}<a class="nav-link {% if section == 'delivery_methods' %}active{% endif %}" href="{% url 'management_delivery_methods' %}" title="Доставка"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Доставка</span></a>{% endif %}
             </div>
           </details>
+          {% endif %}
+          {% if management_access.products %}
           <details class="nav-group">
             <summary aria-label="Инструменты"><svg class="nav-icon" aria-hidden="true"><use href="#nav-tools"/></svg><span class="nav-label">Инструменты</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
-              <a class="nav-link" href="{% url 'management_product_import' %}" title="Импорт товаров"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Импорт товаров</span></a>
-              <a class="nav-link" href="{% url 'management_product_export' %}" title="Экспорт товаров"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Экспорт товаров</span></a>
+              {% if management_access.products %}<a class="nav-link" href="{% url 'management_product_import' %}" title="Импорт товаров"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Импорт товаров</span></a>{% endif %}
+              {% if management_access.products %}<a class="nav-link" href="{% url 'management_product_export' %}" title="Экспорт товаров"><svg class="nav-icon"><use href="#nav-tools"/></svg><span class="nav-label">Экспорт товаров</span></a>{% endif %}
             </div>
           </details>
+          {% endif %}
         </nav>
       </aside>
 
       <main class="mgmt-main">
+        {% block management_header %}
         <header class="mgmt-topbar">
           <div>
             <p>Панель управления</p>
@@ -95,6 +116,7 @@
             <button class="ghost-button" type="submit">Выйти</button>
           </form>
         </header>
+        {% endblock %}
 
         {% if messages %}
           <div class="mgmt-messages">
@@ -150,7 +172,7 @@
     <script src="{% static 'store/js/management-options.js' %}"></script>
     <script src="{% static 'store/js/management-list.js' %}?v=3"></script>
     {% block management_scripts %}{% endblock %}
-    <script src="{% static 'store/js/management-drafts.js' %}?v=10"></script>
+    <script src="{% static 'store/js/management-drafts.js' %}?v=11"></script>
     {% include "store/management/action_confirmation.html" %}
     <script src="{% static 'store/js/management-workspace.js' %}?v=3"></script>
     <script src="{% static 'store/js/management-publication.js' %}"></script>

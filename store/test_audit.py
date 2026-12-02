@@ -32,7 +32,7 @@ class FormStructure(HTMLParser):
 class SiteAuditTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.staff = get_user_model().objects.create_user('manager', is_staff=True)
+        cls.staff = get_user_model().objects.create_user('manager', is_staff=True, is_superuser=True)
         cls.category = Category.objects.create(name='Упаковка')
         cls.product = Product.objects.create(category=cls.category, name='Коробка', price=50, min_quantity=10, status='published')
         cls.employee = Employee.objects.create(name='Менеджер', role='Продажи')

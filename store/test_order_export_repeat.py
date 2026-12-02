@@ -15,7 +15,7 @@ class OrderExportRepeatTests(TestCase):
         users = get_user_model()
         cls.owner = users.objects.create_user("history-owner", "owner-history@example.test", "password")
         cls.other = users.objects.create_user("history-other", "other-history@example.test", "password")
-        cls.staff = users.objects.create_user("export-manager", "manager@example.test", "password", is_staff=True)
+        cls.staff = users.objects.create_user("export-manager", "manager@example.test", "password", is_staff=True, is_superuser=True)
         cls.category = Category.objects.create(name="История заказов")
         cls.product = Product.objects.create(
             category=cls.category, name="Коробка из истории", sku="OLD-1", price=Decimal("190.00"),

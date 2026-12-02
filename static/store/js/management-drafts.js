@@ -118,7 +118,8 @@
     reset.textContent = "Сбросить черновик";
     bar.append(message, reset);
     bar.hidden = true;
-    form.prepend(bar);
+    const slot = document.getElementById(form.dataset.draftSlot);
+    (slot || form).prepend(bar);
     const notice = "Черновик сохранён в этой вкладке.";
     let restoring = false;
 

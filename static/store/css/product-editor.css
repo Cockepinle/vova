@@ -160,3 +160,45 @@
 @media (prefers-reduced-motion: reduce) {
   .product-picker, .product-picker-toggle::after { transition: none; }
 }
+.product-editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.product-editor-toolbar .mgmt-topbar { margin: 0; }
+.product-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#product-draft-status:not(:has(.draft-bar:not([hidden]))) { display: none; }
+body:has([data-embedded-editor]) .product-editor-toolbar:not(:has(.product-editor-actions, .draft-bar:not([hidden]))) {
+  display: none;
+}
+
+html:has(.product-editor-toolbar) {
+  scroll-padding-top: calc(var(--product-toolbar-height, 0px) + 10px);
+}
+
+@media (max-width: 600px) {
+  body:not(:has([data-embedded-editor])) .product-editor-toolbar .mgmt-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .product-editor-toolbar .mgmt-topbar h1 { font-size: 19px; }
+  .product-editor-toolbar :is(.product-editor-actions, .draft-bar) { gap: 6px; }
+  .product-editor-toolbar :is(.product-editor-actions, .draft-bar) :is(a, button) {
+    min-height: 36px;
+    padding: 6px 9px;
+    font-size: .85rem;
+  }
+}

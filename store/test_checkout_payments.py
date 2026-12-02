@@ -105,7 +105,7 @@ class CheckoutPaymentTests(TestCase):
         self.assertIn(order.number, notify.call_args.args[0])
         self.assertEqual(self.client.get(reverse("account_orders")).json()["orders"][0]["id"], str(order.pk))
 
-        manager = get_user_model().objects.create_user("invoice-manager", is_staff=True)
+        manager = get_user_model().objects.create_user("invoice-manager", is_staff=True, is_superuser=True)
         self.client.force_login(manager)
         self.assertContains(self.client.get(reverse("management_orders")), order.number)
 
@@ -192,7 +192,7 @@ class CheckoutPaymentTests(TestCase):
         order = Order.objects.get(pk=draft_id)
         self.assertEqual(order.status, Order.STATUS_CHECKOUT_STARTED)
         self.assertEqual(self.client.get(reverse("account_orders")).json()["orders"][0]["id"], str(order.pk))
-        manager = get_user_model().objects.create_user("pending-manager", is_staff=True)
+        manager = get_user_model().objects.create_user("pending-manager", is_staff=True, is_superuser=True)
         self.client.force_login(manager)
         self.assertContains(self.client.get(reverse("management_orders")), order.number)
 
@@ -315,7 +315,7 @@ class CheckoutPaymentTests(TestCase):
 
     def test_manager_can_mark_unfinished_order_abandoned(self):
         order_id = self.start_checkout().json()["checkout_order_id"]
-        staff = get_user_model().objects.create_user("order-manager", is_staff=True)
+        staff = get_user_model().objects.create_user("order-manager", is_staff=True, is_superuser=True)
         self.client.force_login(staff)
         response = self.client.post(reverse("management_order_detail", args=[order_id]), {"status": Order.STATUS_ABANDONED})
         self.assertRedirects(response, reverse("management_order_detail", args=[order_id]))
@@ -324,7 +324,7 @@ class CheckoutPaymentTests(TestCase):
     def test_management_delivery_filters_and_bulk_order_status(self):
         order_id = self.start_checkout().json()["checkout_order_id"]
         order = Order.objects.get(pk=order_id)
-        staff = get_user_model().objects.create_user("delivery-manager", is_staff=True)
+        staff = get_user_model().objects.create_user("delivery-manager", is_staff=True, is_superuser=True)
         self.client.force_login(staff)
         self.assertEqual(self.client.get(reverse("management_delivery_methods")).status_code, 200)
         response = self.client.get(reverse("management_orders"), {"delivery_method": order.delivery_method_id})

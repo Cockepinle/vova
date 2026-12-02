@@ -12,7 +12,7 @@ class ManagementRecordTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         user_model = get_user_model()
-        cls.manager = user_model.objects.create_user("records-manager", is_staff=True)
+        cls.manager = user_model.objects.create_user("records-manager", is_staff=True, is_superuser=True)
         cls.customer = user_model.objects.create_user("records-customer")
         cls.employee = Employee.objects.create(
             name="Анна Иванова", role="Логистика", text="Отвечает за доставку",
@@ -115,7 +115,7 @@ class ManagementRecordTests(TestCase):
         for value in (
             self.quote.name, self.quote.company, self.quote.email, "tel:+79991112233",
             self.quote.text, self.quote.get_request_type_display(), self.quote.get_status_display(),
-            self.quote.attachment.url, self.quote.admin_comment, self.customer.username,
+            reverse("management_request_attachment", args=[self.quote.pk]), self.quote.admin_comment, self.customer.username,
         ):
             self.assertContains(response, value)
         self.assertContains(self.client.get(self.quote_detail, {"edit": "1"}), 'name="version"')

@@ -20,7 +20,7 @@ def image_file(name, image_format="PNG"):
 class MediaUploadTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.staff = get_user_model().objects.create_user("media-manager", is_staff=True)
+        cls.staff = get_user_model().objects.create_user("media-manager", is_staff=True, is_superuser=True)
 
     def setUp(self):
         directory = TemporaryDirectory()

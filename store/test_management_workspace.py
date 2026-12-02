@@ -9,7 +9,7 @@ class ManagementWorkspaceTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         users = get_user_model().objects
-        cls.staff = users.create_user("workspace-staff", is_staff=True)
+        cls.staff = users.create_user("workspace-staff", is_staff=True, is_superuser=True)
         cls.customer = users.create_user("workspace-customer")
         cls.parent = Category.objects.create(name="Parent")
         cls.child = Category.objects.create(name="Child", parent=cls.parent)

@@ -84,7 +84,7 @@
     {% else %}
       {% if filter_limit_reached %}<p class="section-help">Достигнут лимит в пять фильтров. Чтобы добавить другой, отвяжите один из текущих.</p>{% endif %}
       <div class="filter-toolbar">
-        {% if not filter_limit_reached or create_filter_form.errors %}
+        {% if management_access.fields and not filter_limit_reached or management_access.fields and create_filter_form.errors %}
           <details class="filter-create" {% if create_filter_form.errors %}open{% endif %}>
             <summary class="primary-button">Создать фильтр</summary>
             <form method="post" action="{% url 'management_category_filter_create' category.pk %}" class="filter-edit-form">
@@ -142,7 +142,7 @@
                     {% csrf_token %}
                     <button class="ghost-button" type="submit">Отвязать от категории</button>
                   </form>
-                  {% if row.can_delete %}
+                  {% if row.can_delete and management_access.fields %}
                     <form method="post" action="{% url 'management_category_filter_delete' category.pk row.field.pk %}" data-filter-confirm="Удалить фильтр безвозвратно?">
                       {% csrf_token %}
                       <button class="ghost-button danger-button" type="submit">Удалить фильтр</button>
@@ -151,6 +151,7 @@
                 </div>
               </div>
               {% if not row.can_delete %}<p class="section-help">Фильтр используется в других категориях, товарах или модификациях. Здесь его можно отвязать.</p>{% endif %}
+              {% if management_access.fields %}
               <details class="filter-edit-details" {% if row.edit_form.errors %}open{% endif %}>
                 <summary class="ghost-button">Редактировать</summary>
                 <form method="post" action="{% url 'management_category_filter_edit' category.pk row.field.pk %}" class="filter-edit-form"
@@ -161,6 +162,7 @@
                   <button class="primary-button" type="submit">Сохранить параметры</button>
                 </form>
               </details>
+              {% endif %}
             </article>
           {% endfor %}
         </div>

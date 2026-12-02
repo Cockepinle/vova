@@ -14,7 +14,7 @@ class ManagementWorkflowTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         users = get_user_model().objects
-        cls.staff = users.create_user("workflow-staff", is_staff=True)
+        cls.staff = users.create_user("workflow-staff", is_staff=True, is_superuser=True)
         cls.buyer = users.create_user("buyer", email="mail@example.test", first_name="Иван", last_name="Петров")
         CustomerProfile.objects.update_or_create(user=cls.buyer, defaults={"company": "Русская компания", "price_level": "wholesale"})
         cls.second_buyer = users.create_user("another-buyer")

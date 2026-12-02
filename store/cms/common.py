@@ -38,7 +38,7 @@ from ..payments import apply_provider_result
 from ..security import check_admin_login_allowed, record_admin_login_attempt
 
 def can_manage(user):
-    return user.is_authenticated and user.is_staff
+    return user.is_authenticated and user.is_active and user.is_staff
 
 def delete_unreferenced_file(name, storage, current_settings_id=None):
     if not name:
@@ -130,6 +130,12 @@ class ManagementLoginView(LoginView):
 
 class AdminLoginView(ManagementLoginView):
     success_url = reverse_lazy("admin:index")
+
+    def get_success_url(self):
+        user = self.request.user
+        if user.is_authenticated and not user.is_superuser:
+            return reverse_lazy("management_dashboard")
+        return super().get_success_url()
 
 @require_POST
 def management_logout(request):

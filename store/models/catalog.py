@@ -221,6 +221,7 @@ class Product(models.Model):
     width_mm = models.DecimalField("Ширина, мм", max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     height_mm = models.DecimalField("Высота, мм", max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     weight_kg = models.DecimalField("Вес, кг", max_digits=12, decimal_places=3, null=True, blank=True, validators=[MinValueValidator(0)])
+    volume_m3 = models.DecimalField("Объём, м³", max_digits=36, decimal_places=15, null=True, blank=True, editable=False)
     variant_sort_order = models.PositiveIntegerField("Порядок в группе модификаций", default=0, db_default=0)
     media = models.ManyToManyField("SiteMedia", verbose_name="Видео и файлы из медиатеки", blank=True, related_name="products", help_text="Фотографии, видео MP4/WebM и документы PDF. Файлы загружаются в общей медиатеке.")
     old_price = models.DecimalField("Старая цена", max_digits=12, decimal_places=2, null=True, blank=True)
@@ -285,6 +286,18 @@ class Product(models.Model):
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")
+        fields_to_update = set(update_fields) if update_fields is not None else None
+        volume_inputs = {"length_mm", "width_mm", "height_mm"}
+        should_recalculate_volume = (
+            self._state.adding
+            or update_fields is None
+            or bool(volume_inputs.intersection(update_fields))
+            or "volume_m3" in update_fields
+        )
+        if should_recalculate_volume:
+            self.volume_m3 = calculate_volume_m3(self.length_mm, self.width_mm, self.height_mm)
+            if fields_to_update is not None:
+                fields_to_update.add("volume_m3")
         if update_fields is None or self._state.adding:
             self.slug = self.slug or self.available_slug(self.name)
             self.h1 = self.h1 or self.name[:220]
@@ -298,8 +311,10 @@ class Product(models.Model):
         if should_recalculate_retail and self.cost_price is not None and self.retail_coefficient is not None:
             from ..pricing import calculate_unit_price
             self.price = calculate_unit_price(self.cost_price, self.retail_coefficient)
-            if update_fields is not None:
-                kwargs["update_fields"] = set(update_fields) | {"price"}
+            if fields_to_update is not None:
+                fields_to_update.add("price")
+        if fields_to_update is not None:
+            kwargs["update_fields"] = fields_to_update
         super().save(*args, **kwargs)
 
     @property
@@ -312,15 +327,14 @@ class Product(models.Model):
 
         return self.image_url
 
-    @property
-    def volume_m3(self):
-        dimensions = (self.length_mm, self.width_mm, self.height_mm)
-        if any(value is None for value in dimensions):
-            return None
-        with localcontext() as context:
-            context.prec = 40
-            length_m, width_m, height_m = (Decimal(value) / Decimal("1000") for value in dimensions)
-            return length_m * width_m * height_m
+def calculate_volume_m3(length_mm, width_mm, height_mm):
+    dimensions = (length_mm, width_mm, height_mm)
+    if any(value is None for value in dimensions):
+        return None
+    with localcontext() as context:
+        context.prec = 40
+        length_m, width_m, height_m = (Decimal(value) / Decimal("1000") for value in dimensions)
+        return length_m * width_m * height_m
 
 class CustomerPrice(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="Покупатель", on_delete=models.CASCADE, related_name="individual_prices")

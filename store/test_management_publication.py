@@ -90,6 +90,12 @@ class PublicationTests(TestCase):
     def test_errors_and_legal_permission(self):
         legal = PageContent.objects.get(page="privacy")
         staff = get_user_model().objects.create_user("publication-staff", is_staff=True)
+        from django.contrib.auth.models import Permission
+
+        staff.user_permissions.add(*Permission.objects.filter(
+            codename__in=["access_management_pages", "access_management_categories"],
+            content_type__app_label="store",
+        ))
         self.client.force_login(staff)
         headers = {"Accept": "application/json"}
         response = self.client.post(reverse("management_record_visibility", args=["page", legal.pk]),

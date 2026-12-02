@@ -1,0 +1,42 @@
+{% extends "store/management/base.html" %}
+
+{% block title %}{% if account %}Редактирование сотрудника{% else %}Новый сотрудник{% endif %}{% endblock %}
+{% block heading %}{% if account %}Редактирование сотрудника{% else %}Новый сотрудник{% endif %}{% endblock %}
+
+{% block content %}
+  <form class="mgmt-form-grid" method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <section class="mgmt-card form-section">
+      <h2>Учётная запись</h2>
+      <div class="mgmt-form staff-account-fields">
+        {% for field in form %}
+          {% if field.name != 'sections' %}
+            <div>
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="muted">{{ field.help_text }}</p>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+    <section class="mgmt-card form-section">
+      <h2 id="staff-sections">{{ form.sections.label }}</h2>
+      <div class="staff-permissions" role="group" aria-labelledby="staff-sections">
+        {{ form.sections.errors }}
+        <div class="form-grid">
+          {% for option in form.sections %}{{ option }}{% endfor %}
+        </div>
+      </div>
+      {% if form.inherited_sections %}
+        <p class="muted">Доступ через группы Django: {{ form.inherited_sections|join:", " }}.</p>
+      {% endif %}
+    </section>
+    <div class="form-actions">
+      <a class="ghost-button" href="{% url 'management_users' %}">К списку сотрудников</a>
+      <button class="primary-button" type="submit">Сохранить</button>
+    </div>
+  </form>
+{% endblock %}

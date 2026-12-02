@@ -178,3 +178,11 @@
   .catalog-management .mgmt-table th.product-cell { position: sticky; left: auto; }
   .catalog-thumbnail { width: 33px; height: 33px; }
 }
+.catalog-category-dialog label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.catalog-category-dialog .action-confirmation-buttons {
+  margin-top: 16px;
+}

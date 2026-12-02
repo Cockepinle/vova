@@ -1,8 +1,9 @@
 import json
+import logging
 from uuid import uuid4
 
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError, IntegrityError
 from django.db.models import Count, FilteredRelation, Value
 from django.db.models.functions import Coalesce, Concat
 from django.http import JsonResponse
@@ -13,11 +14,14 @@ from django.views.decorators.http import require_http_methods
 from .common import ADDITION, AttributeDefinition, CHANGE, Category, CustomerPrice, CustomerPriceFormSet, CustomerProfile, DELETION, DynamicProductFieldsForm
 from .common import HttpResponse, Paginator, Product, ProductExcelImportForm, ProductForm, ProductImage, Q, SiteMedia, export_products
 from .common import get_object_or_404, get_user_model, import_products, log_change, management_required, messages, redirect, render, require_POST, transaction
+from ..access import has_section_access
 from ..pricing import PRICE_LEVELS, price_for_level, quote_for_level
 from ..cms_forms import COEFFICIENT_HELP, parse_individual_price
 from ..models.catalog import PRODUCT_SLUG_TRANSLITERATION
 from ..uploads import validate_upload
 from .product_gallery import gallery_rows, initial_gallery, parse_gallery, public_gallery, save_gallery
+
+logger = logging.getLogger(__name__)
 
 @management_required
 @require_POST
@@ -156,6 +160,12 @@ def product_form(request, product_id=None):
     product = get_object_or_404(products, pk=product_id) if product_id else None
     preview_slug = product.slug if product else ""
     published_url = bool(product and product.status == Product.STATUS_PUBLISHED)
+    if request.method == "POST" and not has_section_access(request.user, "customers") and (
+        "save_customer_prices" in request.POST
+        or "prices-TOTAL_FORMS" in request.POST
+        or request.POST.get("customer_price_draft")
+    ):
+        raise PermissionDenied
 
     if request.method == "POST" and "save_customer_prices" in request.POST:
         if not product:
@@ -356,6 +366,18 @@ def delete_products(request, products, audit_message, success_message):
 def product_bulk_action(request):
     ids = request.POST.getlist("ids")
     action = request.POST.get("action")
+    if action == "change_category":
+        try:
+            changed, total = change_product_categories(request, ids)
+        except ValidationError as error:
+            messages.error(request, error.message)
+        except DatabaseError:
+            logger.exception("Could not change product categories")
+            messages.error(request, "Не удалось изменить категории товаров. Повторите попытку.")
+        else:
+            messages.success(request, f"Категория обновлена. Изменено товаров: {changed} из {total}.")
+        return redirect("management_products")
+
     products = Product.objects.filter(id__in=ids)
 
     if action == "toggle_publication":
@@ -397,6 +419,35 @@ def product_bulk_action(request):
         messages.error(request, "Неизвестное массовое действие.")
 
     return redirect("management_products")
+
+
+@transaction.atomic
+def change_product_categories(request, ids):
+    categories = request.POST.getlist("category_id")
+    values = ids + categories
+    if not ids or len(categories) != 1 or any(
+        not value.isascii() or not value.isdecimal() or len(value) > 19
+        or not 1 <= int(value) <= 2**63 - 1
+        for value in values
+    ):
+        raise ValidationError("Проверьте выбранные товары и категорию.")
+    product_ids = {int(value) for value in ids}
+    if len(product_ids) != len(ids):
+        raise ValidationError("В списке выбранных товаров есть повторяющиеся записи.")
+
+    category_id = int(categories[0])
+    if not Category.objects.select_for_update(no_key=True).filter(pk=category_id).first():
+        raise ValidationError("Выбранная категория больше не существует.")
+    products = list(Product.objects.select_for_update().filter(pk__in=product_ids).order_by("pk"))
+    if len(products) != len(product_ids):
+        raise ValidationError("Некоторые товары больше не существуют. Обновите список и повторите действие.")
+
+    changed = [product for product in products if product.category_id != category_id]
+    if changed:
+        Product.objects.filter(pk__in=[product.pk for product in changed]).update(category_id=category_id)
+        for product in changed:
+            log_change(request, product, CHANGE, f"Категория товара изменена с {product.category_id} на {category_id}")
+    return len(changed), len(products)
 
 
 def change_product_status(request, product, status):

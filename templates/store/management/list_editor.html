@@ -1,4 +1,4 @@
-<dialog class="management-editor" id="{{ editor_id }}" data-management-dialog aria-labelledby="{{ editor_id }}-title">
+<dialog class="management-editor{% if top_actions %} management-editor-top-actions{% endif %}" id="{{ editor_id }}" data-management-dialog aria-labelledby="{{ editor_id }}-title">
   <header>
     <div><h2 id="{{ editor_id }}-title">{{ editor_heading }}</h2><p data-editor-name></p></div>
     <div class="management-dialog-controls">
@@ -6,7 +6,7 @@
       <button type="button" class="ghost-button" data-editor-close aria-label="Закрыть" title="Закрыть" autofocus>×</button>
     </div>
   </header>
-  <iframe title="{{ editor_frame_title }}" data-editor-frame></iframe>
+  {% if not top_actions %}<iframe title="{{ editor_frame_title }}" data-editor-frame></iframe>{% endif %}
   <footer>
     <span data-editor-status role="status"></span>
     <div class="toolbar-actions">
@@ -15,4 +15,5 @@
       <button type="button" class="primary-button" data-editor-save="close" disabled>Сохранить и закрыть</button>
     </div>
   </footer>
+  {% if top_actions %}<iframe title="{{ editor_frame_title }}" data-editor-frame></iframe>{% endif %}
 </dialog>

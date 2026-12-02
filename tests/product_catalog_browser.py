@@ -32,7 +32,7 @@ from store.models import AttributeDefinition, Category, Order, OrderItem, Produc
 
 class ProductCatalogBrowserTests(StaticLiveServerTestCase):
     def setUp(self):
-        self.staff = get_user_model().objects.create_user("browser-catalog", is_staff=True)
+        self.staff = get_user_model().objects.create_superuser("browser-catalog")
         self.client.force_login(self.staff)
         self.parent = Category.objects.create(name="Упаковка")
         self.paper = Category.objects.create(name="Бумажные изделия", parent=self.parent)
@@ -46,6 +46,92 @@ class ProductCatalogBrowserTests(StaticLiveServerTestCase):
         self.product.attributes.create(attribute=self.field, value_text="Старый")
         self.promotion = Promotion.objects.create(title="Тестовая акция")
         self.group = VariantGroup.objects.create(name="Размеры упаковки")
+
+    def test_bulk_category_dialog_and_sticky_product_toolbar(self):
+        destination = Category.objects.create(name="Бумажные салфетки", parent=self.other)
+        catalog = self.live_server_url + reverse("management_products")
+        edit = self.live_server_url + reverse("management_product_edit", args=[self.product.pk])
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 390, "height": 780}, color_scheme="dark")
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            dialogs = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("dialog", lambda dialog: (dialogs.append(dialog.type), dialog.accept()))
+            page.goto(catalog + "?" + urlencode({"category": self.paper.pk, "per_page": 25}))
+            for product in (self.product, self.alternative):
+                page.locator(f'[data-product-row="{product.pk}"] [name="ids"]').check()
+            page.get_by_role("button", name="Массовое действие:", exact=False).click()
+            page.get_by_role("option", name="Изменить категорию").click()
+            dialog = page.locator("[data-catalog-category-dialog]")
+            expect(dialog).to_contain_text("Выбрано товаров: 2")
+            expect(dialog.get_by_role("button", name="Подтвердить")).to_be_disabled()
+            dialog.get_by_role("button", name="Отмена").click()
+            expect(dialog).to_be_hidden()
+            page.locator("[data-catalog-apply-bulk]").click()
+            dialog.get_by_role("button", name="Категория назначения:", exact=False).click()
+            dialog.get_by_role("option", name=f"{self.other.name} / {destination.name}", exact=True).click()
+            dialog.get_by_role("button", name="Подтвердить").click()
+            expect(page.locator(".workspace-notice")).to_contain_text("Изменено товаров: 2 из 2")
+            expect(page.locator(f'[data-product-row="{self.product.pk}"]')).to_have_count(0)
+
+            page.goto(edit)
+            toolbar = page.locator("[data-product-toolbar]")
+            save = toolbar.get_by_role("button", name="Сохранить", exact=True)
+            name = page.locator('[name="name"]')
+            preview = toolbar.get_by_role("link", name="Предпросмотр на сайте")
+            expect(toolbar.get_by_role("heading", level=1)).to_have_text("Редактировать товар")
+            self.assertTrue(save.evaluate("(button) => button.form.id === 'product-editor-form'"))
+            for width in (320, 390, 1440):
+                page.set_viewport_size({"width": width, "height": 780})
+                page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight / 2)")
+                expect(save).to_be_in_viewport()
+                expect(preview).to_be_in_viewport()
+                self.assertAlmostEqual(toolbar.bounding_box()["y"], 0, delta=1)
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+            page.locator(".theme-toggle").click()
+            expect(save).to_be_in_viewport()
+            with context.expect_page() as popup_info:
+                preview.click()
+            popup = popup_info.value
+            popup.wait_for_load_state()
+            self.assertIn("?preview=1", popup.url)
+            popup.close()
+
+            name.fill("")
+            save.click()
+            self.assertTrue(name.evaluate("(input) => input.validity.valueMissing"))
+            expect(name).to_be_focused()
+            name.fill("Черновое имя")
+            expect(toolbar).to_contain_text("Черновик сохранён")
+            page.reload()
+            expect(name).to_have_value("Черновое имя")
+            expect(toolbar).to_contain_text("Черновик восстановлен")
+            toolbar.get_by_role("button", name="Сбросить черновик").click()
+            expect(name).to_have_value(self.product.name)
+            expect(toolbar.locator(".draft-bar")).to_be_hidden()
+            name.fill("Новое имя товара")
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight / 2)")
+            save.click()
+            expect(page.locator(".mgmt-messages")).to_contain_text("Товар сохранён")
+            expect(toolbar.locator(".draft-bar")).to_be_hidden()
+            name.fill("Несохранённое имя")
+            toolbar.get_by_role("link", name="Отмена", exact=True).click()
+            page.wait_for_url(catalog)
+            self.assertIn("confirm", dialogs)
+            self.assertIn("beforeunload", dialogs)
+            self.assertEqual(errors, [])
+            browser.close()
+        self.product.refresh_from_db()
+        self.alternative.refresh_from_db()
+        self.assertEqual(self.product.category_id, destination.pk)
+        self.assertEqual(self.alternative.category_id, destination.pk)
+        self.assertEqual(self.product.name, "Новое имя товара")
 
     def test_quick_delete_confirmation_and_protected_order(self):
         Product.objects.filter(sku__in=[f"CAT-{i:05}" for i in range(81, 85)]).delete()

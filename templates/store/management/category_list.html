@@ -50,8 +50,10 @@
                   </div>
                 </td>
                 <td data-label="Товары">
+                  {% if management_access.products %}
                   <button class="ghost-button" type="button" data-category-products data-url="{% url 'management_category_products' category.pk %}" aria-expanded="false"
                           aria-controls="category-products-{{ category.pk }}" aria-label="Товары категории {{ category.name }}: {{ category.product_count }}" title="Просмотреть товары этой категории">{{ category.product_count }}</button>
+                  {% else %}{{ category.product_count }}{% endif %}
                   {% if category.has_children %}<small>Подкатегорий: {{ category.subcategory_count }} · товаров в них: <span data-category-descendants>{{ category.descendant_count }}</span></small>{% endif %}
                 </td>
                 <td data-label="Статус">
