@@ -39,6 +39,7 @@ from .cms import (
     media_library_upload_api,
     media_usage,
     page_builder,
+    page_builder_preview,
     page_builder_restore,
     page_builder_save,
     order_bulk_action,

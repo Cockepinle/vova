@@ -221,10 +221,9 @@ def dashboard(request):
     if "categories" in access:
         categories = Category.objects.annotate(product_count=Count("products")).order_by("name")[:8]
     if "orders" in access:
-        processing_statuses = [Order.STATUS_PROCESSING, Order.STATUS_INVOICED, Order.STATUS_PAID]
-        processing = Order.objects.filter(status__in=processing_statuses).count()
+        processing = Order.objects.filter(status=Order.STATUS_PROCESSING).count()
         revenue = Order.objects.aggregate(total=Sum("total"))["total"] or Decimal("0.00")
-        new_orders = Order.objects.filter(status__in=[Order.STATUS_NEW, Order.STATUS_CHECKOUT_STARTED]).count()
+        new_orders = Order.objects.filter(status=Order.STATUS_NEW).count()
         stats.update(
             orders=Order.objects.count(), new_orders=new_orders, new_orders_count=new_orders,
             orders_processing=processing, processing_orders=processing, orders_in_processing=processing,

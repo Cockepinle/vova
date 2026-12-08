@@ -108,3 +108,23 @@ class ManagementWorkflowTests(TestCase):
         self.assertRegex(name, r"^media/site_media/[a-f0-9]{32}\.png$")
         self.assertEqual(upload.call_args.kwargs["public_id"], name.removesuffix(".png"))
         self.assertFalse(upload.call_args.kwargs["overwrite"])
+
+    def test_move_multiple_to_archive_and_delete_emptied_category(self):
+        source = Category.objects.create(name="Освобождаемая категория")
+        archive = Category.objects.create(name="Архив", is_active=False)
+        items = Product.objects.filter(pk__in=[
+            Product.objects.create(category=source, name=f"Короб {index}", sku=f"MOVE-{index}",
+                                   price=index, status=Product.STATUS_PUBLISHED).pk
+            for index in (1, 2)
+        ]).order_by("pk")
+        before = list(items.values())
+        url = reverse("management_category_products", args=[source.pk])
+        response = self.client.post(url, {"moves": json.dumps([
+            {"id": row["id"], "source": source.pk, "destination": archive.pk} for row in before
+        ])})
+        self.assertEqual(response.json()["counts"], {str(source.pk): 0, str(archive.pk): 2})
+        self.assertEqual(list(items.values()), [{**row, "category_id": archive.pk} for row in before])
+        self.assertEqual(self.client.get(url).json()["rows"], [])
+        self.client.post(reverse("management_category_delete", args=[source.pk]))
+        self.assertFalse(Category.objects.filter(pk=source.pk).exists())
+        self.assertEqual(items.count(), 2)

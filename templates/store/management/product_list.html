@@ -100,7 +100,7 @@
               <table data-columns="products" class="mgmt-table">
                 <thead>
                   <tr>
-                    <th class="catalog-check"><input type="checkbox" data-catalog-check-all aria-label="Выбрать все товары на странице"></th>
+                    <th class="catalog-check"><input type="checkbox" data-catalog-check-all aria-label="Выбрать все загруженные товары"></th>
                     <th class="catalog-actions" scope="col"><span class="sr-only">Действия</span></th>
                     <th class="product-cell">Название</th><th data-column="sku">Артикул</th><th data-column="cost" data-column-secondary class="catalog-number">Себестоимость</th><th data-column="retail" class="catalog-number">Розница</th><th data-column="wholesale" data-column-secondary class="catalog-number">Опт</th><th data-column="special" data-column-secondary class="catalog-number">Спеццена</th><th data-column="individual" data-column-secondary class="catalog-number">Индивид. цены</th><th data-column="stock" class="catalog-number">На складе</th><th data-column="category">Категория</th><th>Статус</th>
                     {% for field in table_fields %}<th data-column="field-{{ field.pk }}" data-column-secondary>{{ field.name }}</th>{% endfor %}
@@ -121,5 +121,5 @@
 {% endblock %}
 
 {% block management_scripts %}
-  <script src="{% static 'store/js/product-catalog.js' %}?v=3"></script>
+  <script src="{% static 'store/js/product-catalog.js' %}?v=4"></script>
 {% endblock %}

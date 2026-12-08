@@ -1,5 +1,7 @@
-from .common import CartItem, CustomerProfile, CustomerRequest, EmailVerificationCode, FavoriteItem, JsonResponse, Order, SiteSettings, User, auth_required_payload, authenticate
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
+
+from .common import CartItem, CustomerProfile, CustomerRequest, EmailVerificationCode, FavoriteItem, JsonResponse, Order, SiteSettings, User, auth_required_payload, authenticate
 
 from ..services.accounts import check_account_verification, consume_account_verification
 from .common import cart_payload, get_favorite_ids, get_object_or_404, get_product, get_store_products, get_store_products_queryset, json, login, logout
@@ -216,7 +218,7 @@ def account_password_reset_request(request):
     if not user:
         return JsonResponse({"error": "Пользователь с таким email не найден"}, status=404)
 
-    code, message = send_account_code(email, "Восстановление пароля PakLine", "Код для восстановления пароля: {code}")
+    code, message = send_account_code(email, f"Восстановление пароля · {settings.EMAIL_COMPANY_NAME}", "Код для восстановления пароля: {code}")
 
     if not code:
         return JsonResponse({"error": message}, status=503)
@@ -288,7 +290,7 @@ def account_register(request):
     if User.objects.filter(username=email).exists() or User.objects.filter(email=email).exists():
         return JsonResponse({"error": "Пользователь с таким email уже существует"}, status=400)
 
-    code, message = send_account_code(email, "Код подтверждения PakLine", "Ваш код подтверждения: {code}")
+    code, message = send_account_code(email, f"Код подтверждения · {settings.EMAIL_COMPANY_NAME}", "Ваш код подтверждения: {code}")
 
     if not code:
         return JsonResponse({"error": message}, status=503)

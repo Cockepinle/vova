@@ -87,7 +87,8 @@ def cart_payload(request):
     items = get_cart_items(request)
     return {
         "items": items,
-        "count": sum(item["quantity"] for item in items),
+        "count": len(items),
+        "total_quantity": sum(item["quantity"] for item in items),
         "total": format_price(sum(money(item["line_total"]) for item in items)),
         "discount": format_price(sum(money(item["line_discount"]) for item in items)),
         "total_weight_kg": decimal_value(cart_metric_total(items, "line_weight_kg")),

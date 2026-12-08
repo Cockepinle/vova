@@ -5,6 +5,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 
 SECTION_LABELS = {
@@ -73,6 +74,26 @@ def has_section_access(user, section):
     return bool(permission and user.is_active and user.is_staff and user.has_perm(permission))
 
 
+def can_preview_builder(request):
+    if request.GET.get("preview_builder") != "1" or not has_section_access(request.user, "pages"):
+        return False
+    match = request.resolver_match
+    if not match:
+        return False
+    if match.url_name == "document_page":
+        return match.kwargs.get("slug") in {"privacy", "offer"} and has_section_access(request.user, "legal")
+    if match.url_name == "custom_page":
+        return request.GET.get("preview") == "1"
+    return match.url_name in {"home", "catalog", "team", "contacts", "promotions"}
+
+
+def preview_page_blocks(request, page):
+    overlay = getattr(request, "block_preview_overlay", None)
+    if overlay and overlay[0] == page.pk:
+        return overlay[1:]
+    return page.working_blocks()
+
+
 class ManagementAccessMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -85,7 +106,12 @@ class ManagementAccessMiddleware:
             protected_paths.add(settings.MEDIA_URL.casefold().rstrip("/") + "/requests/")
         if path.startswith(tuple(protected_paths)) and not has_section_access(request.user, "requests"):
             return JsonResponse({"error": "Недостаточно прав для доступа к вложению."}, status=403)
-        return self.get_response(request)
+        response = self.get_response(request)
+        if response.status_code == 200 and can_preview_builder(request):
+            response["X-Frame-Options"] = "SAMEORIGIN"
+            response["X-Robots-Tag"] = "noindex, nofollow"
+            add_never_cache_headers(response)
+        return response
 
     def process_view(self, request, view, args, kwargs):
         match = request.resolver_match

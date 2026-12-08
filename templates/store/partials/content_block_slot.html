@@ -1,0 +1,8 @@
+{% load store_extras %}
+{% with blocks=builder_structure|public_content_blocks %}
+  {% if blocks %}
+    <div class="builder-public-page" data-content-slot="supplemental">
+      {% include "store/partials/builder_blocks.html" with blocks=blocks only %}
+    </div>
+  {% endif %}
+{% endwith %}

@@ -85,7 +85,7 @@
   categoryTarget.addEventListener("change", () => { categoryAccept.disabled = !categoryTarget.value; });
   categoryDialog.querySelector("[data-catalog-category-cancel]").addEventListener("click", () => categoryDialog.close());
   bulk.addEventListener("submit", event => {
-    if (bulkSelect.value !== "change_category") return;
+    if (bulkSelect.value !== "change_category" || (event.submitter !== applyBulk && event.submitter !== categoryAccept)) return;
     if (event.submitter === categoryAccept && categoryDialog.open && categoryTarget.value) {
       categoryDialog.close();
     } else {
@@ -141,18 +141,85 @@
     for (const row of rows.values()) row.remove();
     updateCheckAll();
   }
+  const paginationSelector = "[data-catalog-pagination]";
+  let moreController;
+  function showProgress(message = "") {
+    const pagination = catalog.querySelector(paginationSelector);
+    const count = table.querySelectorAll("[data-product-row]").length;
+    pagination.querySelector("[data-catalog-progress]").textContent =
+      message || `Показано ${count} из ${pagination.dataset.total} товаров`;
+  }
+
+  showProgress();
+  catalog.addEventListener("click", async event => {
+    const button = event.target.closest("[data-catalog-more]");
+    if (!button || moreController || refreshController) return;
+    const controller = moreController = new AbortController();
+    button.disabled = true;
+    showProgress("Загрузка товаров…");
+    try {
+      const url = new URL(button.dataset.catalogMore, location.href);
+      url.searchParams.set("fragment", "1");
+      const response = await request(url, {signal: controller.signal, cache: "no-store"});
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const pagination = doc.querySelector(paginationSelector);
+      const incoming = doc.querySelector("tbody");
+      if (!pagination || !incoming) throw new Error();
+      if (controller.signal.aborted) return;
+      const body = table.querySelector("tbody");
+      const ids = new Set([...body.rows].map(row => row.dataset.productRow));
+      const hadFocus = document.activeElement === button;
+      preserveScroll([table, document.scrollingElement], () => {
+        for (const row of [...incoming.rows]) {
+          const id = row.dataset.productRow;
+          if (!id || ids.has(id)) continue;
+          ids.add(id);
+          row.querySelector("[name=ids]").checked = selected.has(id);
+          body.append(row);
+        }
+        catalog.querySelector(paginationSelector).replaceWith(pagination);
+        if (hadFocus) (pagination.querySelector("[data-catalog-more]") || table).focus({preventScroll: true});
+      });
+      updateCheckAll();
+      releaseBrokenPhotos();
+      showProgress();
+      document.dispatchEvent(new Event("management-list-refreshed"));
+    } catch (error) {
+      if (!controller.signal.aborted) showProgress("Не удалось загрузить товары. Повторите попытку.");
+    } finally {
+      button.disabled = false;
+      moreController = null;
+    }
+  });
+
   let refreshController;
   async function refreshCatalog() {
+    moreController?.abort();
     refreshController?.abort();
     const controller = refreshController = new AbortController();
     const url = new URL(location.href);
     url.searchParams.set("fragment", "1");
     try {
-      const response = await request(url, {signal: controller.signal, cache: "no-store"});
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const lastPage = Number(catalog.querySelector(paginationSelector).dataset.page);
+      const requestedPage = Number(url.searchParams.get("page"));
+      const firstPage = url.searchParams.has("page") ? Math.max(1, Number.isSafeInteger(requestedPage)
+        && requestedPage > 0 ? requestedPage : lastPage) : 1;
+      const documents = [];
+      for (let page = firstPage; page <= Math.max(firstPage, lastPage); page++) {
+        url.searchParams.set("page", page);
+        const response = await request(url, {signal: controller.signal, cache: "no-store"});
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const pagination = doc.querySelector(paginationSelector);
+        if (!pagination || !doc.querySelector("tbody")) throw new Error();
+        documents.push(doc);
+        if (!pagination.querySelector("[data-catalog-more]")) break;
+      }
+      const doc = documents[0];
       const rows = doc.querySelector("tbody");
+      const actualFirstPage = doc.querySelector(paginationSelector).dataset.page;
+      for (const next of documents.slice(1)) rows.append(...next.querySelector("tbody").rows);
       const tree = doc.querySelector("[data-category-tree]");
-      const pagination = doc.querySelector("[data-catalog-pagination]");
+      const pagination = documents.at(-1).querySelector(paginationSelector);
       if (!rows || !tree || !pagination) throw new Error();
       if (controller.signal.aborted) return true;
       const previousTree = categories.querySelector("[data-category-tree]");
@@ -168,14 +235,17 @@
         catalog.querySelector("[data-catalog-pagination]").replaceWith(pagination);
       });
       document.dispatchEvent(new Event("management-list-refreshed"));
-      if (url.searchParams.has("page") && url.searchParams.get("page") !== pagination.dataset.page) {
+      showProgress();
+      if (firstPage !== Number(actualFirstPage)) {
         const current = new URL(location.href);
-        current.searchParams.set("page", pagination.dataset.page);
+        current.searchParams.set("page", actualFirstPage);
         history.replaceState(history.state, "", current);
       }
       return true;
     } catch (error) {
       return error.name === "AbortError";
+    } finally {
+      if (refreshController === controller) refreshController = null;
     }
   }
 

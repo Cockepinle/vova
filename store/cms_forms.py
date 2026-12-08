@@ -713,6 +713,8 @@ class PageContentForm(ContentValidationMixin, forms.ModelForm):
         custom = bool(self.instance.pk and self.instance.is_custom)
         self.fields["page_type"].initial = "custom" if custom else "fixed"
         self.fields["page_type"].disabled = bool(self.instance.pk)
+        if not custom and self.instance.pk and self.instance.page == PageContent.PAGE_HOME:
+            self.fields["hero_button_url"].disabled = True
         if self.instance.pk:
             choices = list(PageContent.PAGE_CHOICES)
             self.fields["page"].choices = choices

@@ -3,10 +3,16 @@ import re
 
 from django import template
 
+from store.services.content_blocks import sanitize_builder_structure
 from store.uploads import upload_policy
 
 register = template.Library()
 register.simple_tag(upload_policy)
+
+
+@register.filter
+def public_content_blocks(structure):
+    return sanitize_builder_structure(structure, stored=True)
 
 
 @register.filter

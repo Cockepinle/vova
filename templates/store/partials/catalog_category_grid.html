@@ -1,0 +1,14 @@
+{% load static %}
+{% static 'store/images/no-photo.svg' as placeholder %}
+<ul class="catalog-all-categories">
+  {% for category in categories %}
+    <li>
+      <a href="{% url 'catalog' %}?category={{ category.slug|urlencode }}">
+        <img src="{{ category.image|default:placeholder }}" alt="" width="90" height="64" loading="lazy" decoding="async">
+        <span>{{ category.name }}</span>
+      </a>
+    </li>
+  {% empty %}
+    <li>Категорий пока нет.</li>
+  {% endfor %}
+</ul>

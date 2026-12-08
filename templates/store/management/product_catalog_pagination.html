@@ -1,5 +1,6 @@
-<div class="pagination" data-catalog-pagination data-page="{{ page.number }}">
-  {% if page.has_previous %}<a href="?{{ catalog_query }}&amp;page={{ page.previous_page_number }}">Назад</a>{% endif %}
-  <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a href="?{{ catalog_query }}&amp;page={{ page.next_page_number }}">Вперёд</a>{% endif %}
+<div class="pagination" data-catalog-pagination data-page="{{ page.number }}" data-total="{{ page.paginator.count }}">
+  {% if page.has_next %}
+    <button class="ghost-button" type="button" data-catalog-more="?{{ catalog_query }}&amp;page={{ page.next_page_number }}">Показать еще</button>
+  {% endif %}
+  <span role="status" data-catalog-progress></span>
 </div>

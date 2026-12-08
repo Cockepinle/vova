@@ -1,0 +1,18 @@
+{% load static %}
+{% if quick_categories %}
+  {% static 'store/images/no-photo.svg' as category_placeholder %}
+  <nav class="quick-categories" aria-label="Основные категории" data-quick-categories>
+    <button type="button" class="quick-category-arrow" data-category-step="-1" aria-controls="quick-category-list" aria-label="Предыдущие категории" hidden>‹</button>
+    <ul class="quick-category-list" id="quick-category-list">
+      {% for category in quick_categories %}
+        <li>
+          <a href="{% url 'catalog' %}?category={{ category.slug|urlencode }}">
+            <img src="{{ category.image|default:category_placeholder }}" alt="" width="44" height="44" loading="lazy" decoding="async">
+            <span>{{ category.name }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+    <button type="button" class="quick-category-arrow" data-category-step="1" aria-controls="quick-category-list" aria-label="Следующие категории" hidden>›</button>
+  </nav>
+{% endif %}

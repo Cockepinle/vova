@@ -1,8 +1,10 @@
 from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 
 from django import forms
 from django.conf import settings
-from django.core.files.storage import FileSystemStorage
+from django.core.exceptions import SuspiciousFileOperation
+from django.core.files.storage import FileSystemStorage, default_storage
 from PIL import Image
 
 
@@ -23,25 +25,92 @@ class MediaProviderError(OSError):
         self.public_message = public_message
 
 
-class ReadOnlyMediaStorage(FileSystemStorage):
+def cloud_media_resource_type(name):
+    extension = PurePosixPath(name).suffix.lower()
+    if extension in {".mp4", ".webm", ".mov"}:
+        return "video"
+    if extension in {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt", ".zip"}:
+        return "raw"
+    return "image"
+
+
+def is_legacy_media_name(name):
+    return (
+        name.startswith("media/") and "\\" not in name
+        and not any(ord(char) < 32 for char in name)
+        and not set(name.split("/")) & {"", ".", ".."}
+    )
+
+
+class LegacyMediaFileSystemStorage(FileSystemStorage):
+    def existing_local_name(self, name):
+        if self.exists(name):
+            return name
+        alias = name.removeprefix("media/")
+        if alias != name and self.exists(alias):
+            return alias
+        return ""
+
+    def legacy_cloud_url(self, name):
+        cloud = settings.LEGACY_CLOUDINARY_CLOUD_NAME
+        if not cloud or not is_legacy_media_name(name):
+            return ""
+        from cloudinary.utils import cloudinary_url
+
+        return cloudinary_url(name, cloud_name=cloud, resource_type=cloud_media_resource_type(name), secure=True)[0]
+
+    def url(self, name):
+        if is_legacy_media_name(name):
+            if local := self.existing_local_name(name):
+                return super().url(local)
+            if remote := self.legacy_cloud_url(name):
+                return remote
+        return super().url(name)
+
+
+class ReadOnlyMediaStorage(LegacyMediaFileSystemStorage):
     def save(self, name, content, max_length=None):
         raise MediaStorageUnavailable(
             "Persistent media storage is not configured. Set CLOUDINARY_URL or mount a persistent MEDIA_ROOT."
         )
 
 
-def local_media_missing(file):
-    """Check local files without issuing a remote request per media row."""
-    storage = file.storage
+def media_name_missing(storage, name):
+    """Check local availability while leaving remote delivery to the browser."""
     if isinstance(storage, FileSystemStorage):
         local = storage
-    elif getattr(storage, "is_local_name", lambda name: False)(file.name):
+    elif getattr(storage, "is_local_name", lambda name: False)(name):
         local = storage.local_storage
     else:
         return False
     if local.base_url.startswith(("http://", "https://", "//")):
         return False
-    return not local.exists(file.name)
+    if isinstance(local, LegacyMediaFileSystemStorage) and is_legacy_media_name(name):
+        return not (local.existing_local_name(name) or local.legacy_cloud_url(name))
+    return not local.exists(name)
+
+
+def local_media_missing(file):
+    return media_name_missing(file.storage, file.name)
+
+
+def available_image_file_url(file):
+    if file:
+        try:
+            if not local_media_missing(file):
+                return file.url
+        except (OSError, ValueError, SuspiciousFileOperation):
+            pass
+    return ""
+
+
+def stored_image_url(value):
+    if value.startswith(("media/", "/media/media/")):
+        name = unquote(urlsplit(value).path).removeprefix("/media/")
+        if is_legacy_media_name(name) and not media_name_missing(default_storage, name):
+            return default_storage.url(name)
+        return ""
+    return value
 
 
 def upload_policy(kind="image"):

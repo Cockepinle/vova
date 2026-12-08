@@ -1,6 +1,7 @@
 from io import BytesIO
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -32,6 +33,68 @@ class MediaUploadTests(TestCase):
 
     def upload(self, file):
         return self.client.post(self.upload_url, {"title": "Изображение", "file": file, "kind": "image"})
+
+    def test_existing_cloud_names_resolve_to_local_backups_or_original_cloud(self):
+        from django.conf import settings
+
+        category = Category.objects.create(name="Коробки", image="media/categories/existing.png")
+        media = SiteMedia.objects.create(title="Фото", file="media/site_media/existing.png")
+        product = Product.objects.create(name="Коробка", category=category, price=10, status=Product.STATUS_PUBLISHED)
+        ProductImage.objects.create(product=product, media=media, is_primary=True)
+        for directory in ("categories", "site_media"):
+            path = Path(settings.MEDIA_ROOT) / directory / "existing.png"
+            path.parent.mkdir()
+            path.write_bytes(image_file("existing.png").read())
+        self.assertEqual(category.display_image_url, "/media/categories/existing.png")
+        self.assertEqual(product.display_image_url, "/media/site_media/existing.png")
+        category.refresh_from_db()
+        media.refresh_from_db()
+        self.assertEqual(category.image.name, "media/categories/existing.png")
+        self.assertEqual(media.file.name, "media/site_media/existing.png")
+
+        category.image = "media/categories/cloud-only.png"
+        media.file = "media/site_media/cloud-only.png"
+        media.save(update_fields=["file"])
+        self.assertEqual(category.display_image_url, "")
+        self.assertEqual(product.display_image_url, "")
+        with override_settings(LEGACY_CLOUDINARY_CLOUD_NAME="original-cloud"):
+            prefix = "https://res.cloudinary.com/original-cloud/image/upload/v1/media/"
+            self.assertEqual(category.display_image_url, prefix + "categories/cloud-only.png")
+            self.assertEqual(product.display_image_url, prefix + "site_media/cloud-only.png")
+            employee = Employee.objects.create(
+                name="Сотрудник", role="Продажи", image_url="/media/media/employees/portrait.png",
+                status=Employee.STATUS_PUBLISHED,
+            )
+            self.assertEqual(employee.display_image_url, prefix + "employees/portrait.png")
+            self.assertContains(self.client.get(reverse("team")), employee.display_image_url)
+            self.assertRedirects(
+                self.client.get("/media/media/categories/cloud-only.png"),
+                prefix + "categories/cloud-only.png", fetch_redirect_response=False,
+            )
+            self.assertRedirects(
+                self.client.get("/media/media/categories/existing.png"),
+                "/media/categories/existing.png", fetch_redirect_response=False,
+            )
+            self.assertEqual(self.client.get("/media/media/requests/private.png").status_code, 404)
+
+    def test_existing_cloud_stays_readable_with_another_cloud_for_uploads(self):
+        from cloudinary import config
+        from django.conf import settings
+        from django.core.files.storage import storages
+
+        connection_url = "cloudinary://fake-key:fake-secret@new-cloud"
+        storage_settings = {
+            **settings.STORAGES, "default": {"BACKEND": "store.media_storage.StoreCloudinaryStorage"},
+        }
+        with patch.dict("os.environ", CLOUDINARY_URL=connection_url), patch.object(config(), "cloud_name", "new-cloud"):
+            with override_settings(STORAGES=storage_settings, CLOUDINARY_STORAGE={"PREFIX": "media/current/"},
+                                   LEGACY_CLOUDINARY_CLOUD_NAME="original-cloud"):
+                storage = storages["default"]
+                self.assertEqual(storage.url("media/categories/old.png"),
+                                 "https://res.cloudinary.com/original-cloud/image/upload/v1/media/categories/old.png")
+                self.assertEqual(storage.url("media/current/categories/new.png"),
+                                 "https://res.cloudinary.com/new-cloud/image/upload/v1/media/current/categories/new.png")
+                self.assertEqual(storage.url("categories/local.png"), "/media/categories/local.png")
 
     def test_supported_formats_remain_available_after_reopening(self):
         for extension, image_format in [("png", "PNG"), ("jpg", "JPEG"), ("webp", "WEBP"), ("gif", "GIF"), ("ico", "ICO")]:
@@ -174,5 +237,5 @@ class MediaUploadTests(TestCase):
         self.assertContains(self.client.get(reverse("product_detail", args=[product.slug])), media.file.url)
         home = self.client.get(reverse("home"))
         self.assertContains(home, f'<img class="brand-image" src="{media.file.url}"')
-        self.assertContains(home, f'<img src="{media.file.url}" alt="Баннер">')
+        self.assertContains(home, f'<img src="{media.file.url}" alt="Баннер" loading="lazy"')
         self.assertContains(home, f'<picture class="page-hero-media"><img src="{media.file.url}"')

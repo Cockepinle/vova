@@ -31,7 +31,7 @@
                 <input class="quantity-input" type="number" min="{{ product.min_quantity }}" step="1" value="{{ product.min_quantity }}" aria-label="Количество товара">
                 <button class="quantity-plus" type="button" aria-label="Увеличить количество">+</button>
               </div>
-              <button class="add-to-cart modal-add" type="button">В корзину</button>
+              <div class="card-cart-actions"><button class="add-to-cart modal-add" type="button">В корзину</button>{% include 'store/partials/card_cart_remove.html' %}</div>
             </div>
           </div>
           <p class="modal-note">Доставка в день заказа при оформлении до 14:00 · Самовывоз со склада в Москве</p>

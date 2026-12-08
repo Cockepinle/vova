@@ -27,7 +27,7 @@ from django.urls import reverse
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from store.models import AttributeDefinition, Category, Order, OrderItem, Product, Promotion, VariantGroup
+from store.models import AttributeDefinition, Category, Order, OrderItem, PageContent, Product, Promotion, VariantGroup
 
 
 class ProductCatalogBrowserTests(StaticLiveServerTestCase):
@@ -173,7 +173,7 @@ class ProductCatalogBrowserTests(StaticLiveServerTestCase):
             expect(target).to_contain_text("Пакет 080")
             target.get_by_role("button", name="Удалить товар").click()
             dialog.get_by_role("button", name="Удалить", exact=True).click()
-            expect(page.locator("[data-catalog-pagination]")).to_contain_text("Страница 8 из 8")
+            expect(page.locator("[data-catalog-pagination]")).to_contain_text("Показано 10 из 80 товаров")
             expect(page.locator(".catalog-category-link[aria-current] span").last).to_have_text("80")
             expect(page.get_by_text("Пакет 080", exact=True)).to_have_count(0)
             self.assertEqual(page.url, url + "&page=8")
@@ -341,6 +341,160 @@ class ProductCatalogBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.product.variant_group_id, self.group.pk)
         self.assertEqual(self.product.attributes.get().value_text, "Новый")
         self.assertTrue(self.promotion.products.filter(pk=self.product.pk).exists())
+
+
+    def test_category_panel_moves_multiple_products_to_archive(self):
+        archive = Category.objects.create(name="Архив", is_active=False)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 390, "height": 780}, color_scheme="dark")
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + reverse("management_categories"))
+            page.locator("[data-category-expand]").click()
+            row = page.locator(f'[data-category-id="{self.paper.pk}"]')
+            row.locator("[data-category-products]").click()
+            panel = page.locator(f"#category-products-{self.paper.pk}")
+            checks = panel.locator('[data-member-rows] input[type="checkbox"]')
+            checks.nth(0).uncheck()
+            checks.nth(1).uncheck()
+            panel.locator(".cms-select-trigger").click()
+            page.get_by_role("option", name="Архив", exact=True).click()
+            panel.locator("[data-member-save]").click()
+            expect(panel.locator("[data-member-status]")).to_contain_text("Привязки сохранены")
+            expect(row.locator("[data-category-products]")).to_have_text("83")
+            page.reload()
+            expect(row.locator("[data-category-products]")).to_have_text("83")
+            self.assertEqual(errors, [])
+            browser.close()
+        self.assertEqual(Product.objects.filter(category=archive).count(), 2)
+
+    def test_load_more_keeps_selection_and_dynamically_loaded_products_work(self):
+        filters = urlencode({"category": self.paper.pk, "q": "Пакет", "status": "published", "sort": "-name", "per_page": 25})
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 1440, "height": 850})
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + reverse("management_products") + "?" + filters)
+            rows = page.locator("[data-product-row]")
+            expect(rows).to_have_count(25)
+            first = rows.first.locator("[name=ids]")
+            first.check()
+            more = page.locator("[data-catalog-more]")
+            for count in (50, 75, 85):
+                more.click()
+                expect(rows).to_have_count(count)
+                expect(first).to_be_checked()
+            expect(more).to_have_count(0)
+            last = rows.last
+            expect(last).to_contain_text("Пакет 000")
+            last.locator("[name=ids]").check()
+            expect(page.locator("[data-catalog-selected]")).to_contain_text("2")
+            last.locator(".catalog-product-name").click()
+            frame = page.frame_locator("[data-editor-frame]")
+            name = frame.locator('[name="name"]')
+            expect(name).to_have_value("Пакет 000")
+            name.fill("Пакет 000 обновлён")
+            page.locator('[data-editor-save="close"]').click()
+            expect(page.locator("#catalog-editor")).to_be_hidden()
+            expect(last).to_contain_text("Пакет 000 обновлён")
+            expect(page.locator("[data-catalog-selected]")).to_contain_text("2")
+            page.get_by_role("button", name="Массовое действие:", exact=False).click()
+            page.get_by_role("option", name="Изменить категорию").click()
+            dialog = page.locator("[data-catalog-category-dialog]")
+            dialog.get_by_role("button", name="Категория назначения:", exact=False).click()
+            dialog.get_by_role("option", name=self.other.name, exact=True).click()
+            dialog.get_by_role("button", name="Подтвердить").click()
+            expect(rows).to_have_count(83)
+            last.locator("[data-publication-action]").click()
+            expect(rows).to_have_count(82)
+            self.assertEqual(errors, [])
+            browser.close()
+        self.assertEqual(Product.objects.filter(category=self.other).count(), 2)
+        self.assertTrue(Product.objects.filter(category=self.other, name="Пакет 000 обновлён").exists())
+        self.assertNotEqual(Product.objects.get(sku="CAT-00001").status, Product.STATUS_PUBLISHED)
+
+    def test_category_tree_works_without_product_permission(self):
+        from django.contrib.auth.models import Permission
+        staff = get_user_model().objects.create_user("category-only", is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename="access_management_categories"))
+        self.client.force_login(staff)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + reverse("management_categories"))
+            expect(page.locator("[data-category-products]")).to_have_count(0)
+            page.locator("[data-category-expand]").click()
+            expect(page.locator(f'[data-category-id="{self.paper.pk}"]')).to_be_visible()
+            page.locator("[data-category-search]").fill(self.other.name)
+            expect(page.locator(f'[data-category-id="{self.paper.pk}"]')).to_be_hidden()
+            self.assertEqual(errors, [])
+            browser.close()
+
+    def test_block_visual_editor_and_draft_modal(self):
+        home = PageContent.objects.get(page="home")
+        home.published_structure = [{"id": "test-block", "type": "heading", "content": {"text": "Public title"}}]
+        home.is_visible = True
+        home.save()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 390, "height": 780}, color_scheme="dark")
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + reverse("management_page_blocks", args=[home.pk]) + "?block=0")
+            for label in ("Добавить блок", "Удалить", "Дублировать", "Переместить"):
+                expect(page.get_by_role("button", name=label, exact=True)).to_have_count(0)
+            expect(page.locator('[name="content-level"], [name="visibility-fields"]')).to_have_count(0)
+            content = page.locator('[data-page-editor] [name="content-text"]')
+            content.fill("Draft title")
+            page.get_by_text("Оформление", exact=True).click()
+            page.get_by_role("textbox", name="Цвет текста — HEX").fill("#123456")
+            page.get_by_role("combobox", name="Готовый размер · Размер шрифта").select_option("24")
+            page.get_by_role("button", name="Сохранить в черновик").click()
+            expect(page.get_by_text("Есть изменения в черновике.")).to_be_visible()
+            content.fill("Unsaved title")
+            page.locator("[data-block-preview-open]").click()
+            preview = page.locator("[data-block-preview]")
+            expect(preview).to_be_visible()
+            frame = preview.frame_locator("iframe")
+            heading = frame.locator('[data-builder-block="test-block"]')
+            expect(heading).to_have_text("Unsaved title")
+            expect(heading).to_have_css("color", "rgb(18, 52, 86)")
+            expect(heading).to_have_css("font-size", "24px")
+            heading.press("Escape")
+            expect(preview).to_be_hidden()
+            expect(content).to_have_value("Unsaved title")
+            page.get_by_role("button", name="Сохранить", exact=True).click()
+            expect(page.get_by_text("Блок сохранён и опубликован.")).to_be_visible()
+            expect(page.get_by_text("Неопубликованных изменений нет.")).to_be_visible()
+            self.assertEqual(errors, [])
+            browser.close()
+        home.refresh_from_db()
+        self.assertEqual(home.published_structure[0]["content"]["text"], "Unsaved title")
+        self.assertEqual(home.published_structure[0]["styles"], {"color": "#123456", "font-size": "24px"})
 
 
 if __name__ == "__main__":

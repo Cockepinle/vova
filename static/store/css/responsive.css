@@ -28,7 +28,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cart-panel, .checkout-panel, .drawer-panel { min-height: 0; height: 100%; max-height: 100dvh; padding-bottom: env(safe-area-inset-bottom, 0px); overscroll-behavior: contain; }
 .cart-panel { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .cart-items { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
-.cart-catalog-link { margin-inline-start: auto; color: var(--blue); font-size: 14px; }
+.cart-catalog-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--action);
+  border-radius: var(--radius-control);
+  background: var(--action);
+  color: var(--action-text, #fff);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cart-catalog-link:hover { background: var(--action-hover); }
 .cart-drawer { touch-action: pan-y pinch-zoom; }
 .cart-delivery-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
 .cart-delivery-totals span, .cart-delivery-totals strong { display: block; }
@@ -369,7 +384,7 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
   .catalog-search-mobile .search-box input { font-size: 16px; }
   .catalog-search-mobile button { min-height: 46px; }
   .catalog-topline { gap: 12px; }
-  .catalog-topline h1 { font-size: clamp(22px,6vw,27px); }
+  .catalog-page-title { font-size: clamp(22px,6vw,27px); }
   .catalog-mobile-filter-panel .catalog-filter-form,
   .catalog-mobile-sort-form { max-height: min(92dvh,800px); border-radius: 16px 16px 0 0; padding-inline: 14px; }
   .catalog-mobile-filter-actions { margin-inline: -14px; padding-inline: 14px; }

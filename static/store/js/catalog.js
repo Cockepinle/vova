@@ -13,6 +13,7 @@ const imageLightbox = document.querySelector(".image-lightbox");
 const imageLightboxImg = document.querySelector(".image-lightbox-img");
 const catalogGrid = document.querySelector(".catalog-grid");
 const catalogTopline = document.querySelector(".catalog-topline");
+const catalogPageTitle = document.querySelector("[data-catalog-page-title]");
 const catalogSidebar = document.querySelector(".catalog-sidebar");
 const catalogCategorySection = document.querySelector(".catalog-category-section");
 
@@ -88,7 +89,7 @@ function updateCatalogHeader(url, count) {
   if (sort) sort.value = target.searchParams.get("sort") || "default";
   const resultCount = document.querySelector(".catalog-result-count");
   if (resultCount) resultCount.textContent = `${count} товаров`;
-  const title = catalogTopline.querySelector("h1");
+  const title = catalogPageTitle;
   const summary = catalogTopline.querySelector("div > p:last-child");
   const activeLink = catalogSidebar?.querySelector(`a[href="${target.pathname}${target.search}"]`);
   const query = target.searchParams.get("q") || "";
@@ -117,6 +118,10 @@ function updateCatalogActiveLinks(url) {
 
   catalogSidebar.querySelectorAll("a").forEach((link) => {
     const linkUrl = new URL(link.href, window.location.origin);
+    if (linkUrl.pathname !== target.pathname) {
+      link.classList.remove("active");
+      return;
+    }
     const linkCategory = linkUrl.searchParams.get("category") || "";
     const linkHits = linkUrl.searchParams.get("hits") === "1";
     const isActive = onlyHits ? linkHits : activeCategory ? linkCategory === activeCategory && !linkHits : !linkCategory && !linkHits;
@@ -205,10 +210,8 @@ async function loadCatalogFromApi(url, pushState = true) {
     updateCatalogHeader(url, payload.count);
     if (payload.seo) {
       document.title = payload.seo.title;
-      const heading = catalogTopline.querySelector("h1");
-      heading.textContent = payload.seo.h1;
-      heading.classList.toggle("catalog-title-sr-only", !payload.show_category_heading);
-      const categoryImage = catalogTopline.querySelector("[data-catalog-category-image]");
+      if (catalogPageTitle) catalogPageTitle.textContent = payload.seo.h1;
+      const categoryImage = document.querySelector("[data-catalog-category-image]");
       categoryImage.hidden = !payload.category_image;
       if (payload.category_image) categoryImage.src = payload.category_image;
       else categoryImage.removeAttribute("src");
@@ -325,7 +328,9 @@ document.addEventListener("keydown", event => {
   }
 }, true);
 
-window.addEventListener("pageshow", () => closeVariantDropdowns());
+window.addEventListener("pageshow", event => {
+  if (event.persisted) closeVariantDropdowns();
+});
 
 document.addEventListener("click", (event) => {
   const panelOpen = event.target.closest(".catalog-filter-open, .catalog-sort-open");
@@ -427,6 +432,7 @@ document.addEventListener("click", (event) => {
   if (event.target.closest(".product-gallery-controls, .gallery-thumbnails")) return;
   const minus = event.target.closest(".quantity-minus");
   const plus = event.target.closest(".quantity-plus");
+  if (event.target.closest("[data-card-remove]")) return;
   const addButton = event.target.closest(".add-to-cart");
   const openButton = event.target.closest(".open-product");
   const card = event.target.closest(".catalog-card");
@@ -509,9 +515,9 @@ if (catalogSidebar) {
       return;
     }
 
-    if (new URL(link.href, window.location.origin).searchParams.has("category")) {
-      return;
-    }
+    const url = new URL(link.href, window.location.origin);
+    if (!catalogGrid || url.pathname !== window.location.pathname || url.searchParams.has("category")
+        || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
     event.preventDefault();
     loadCatalogFromApi(link.href);
@@ -752,6 +758,8 @@ function openProductModal(product) {
   });
 
   modal.dataset.productId = product.id;
+  const remove = modal.querySelector("[data-card-remove]");
+  if (remove) remove.hidden = !window.getProductCartQuantity?.(product.id);
   const favoriteButton = document.querySelector(`[data-product-id="${product.id}"] .favorite-button`);
   const productCard = document.querySelector(`[data-product-id="${product.id}"].catalog-card`);
   const cardInput = productCard ? productCard.querySelector(".quantity-input") : null;

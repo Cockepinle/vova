@@ -1,11 +1,8 @@
 import copy
-import html
 import json
 import logging
 import re
-from html.parser import HTMLParser
-from urllib.parse import urlsplit
-from uuid import uuid4
+from collections import Counter
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
@@ -15,13 +12,20 @@ from django.utils.encoding import filepath_to_uri
 
 from ..access import has_section_access
 from ..models import Category, Employee, Product, ProductAttribute, ProductImage
-from ..uploads import MediaProviderError, MediaStorageUnavailable, local_media_missing
+from ..services.content_blocks import (
+    BLOCK_FIELD_LABELS, BLOCK_FONTS, BLOCK_GROUPS, BLOCK_LABELS,
+    applicable_block_styles, filter_block_css,
+    safe_block_styles, sanitize_builder_structure, stored_block_styles,
+)
+from ..services.home_content import HOME_SECTIONS, home_sections, save_home_section
+from ..uploads import MediaProviderError, MediaStorageUnavailable, available_image_file_url, local_media_missing
 from .editors import editor_saved, management_editor
 from .common import ADDITION, AttributeDefinition, AttributeDefinitionForm, BuilderRevision, CHANGE, DELETION, PageContent, PageContentForm, SiteLinkFormSet, SiteMedia
 from .common import SiteMediaForm, SiteSettings, SiteSettingsForm, delete_unreferenced_file, get_object_or_404, log_change, management_required, messages, redirect, render
 from .common import require_POST, transaction
-from django.http import HttpResponseBadRequest, JsonResponse
-from django.urls import reverse
+from django.http import HttpResponseBadRequest, JsonResponse, QueryDict
+from django.urls import resolve, reverse
+from django.views.decorators.cache import never_cache
 from django.views.csrf import csrf_failure
 from django.views.decorators.http import require_http_methods
 
@@ -430,6 +434,8 @@ def page_content_form(request, page_id=None):
         "properties": ("Свойства и доступ", ("page_type", "page", "slug", "parent", "sort_order", "is_visible", "requires_login")),
         "seo": ("SEO", ("seo_title", "meta_description", "canonical", "og_title", "og_description", "og_media", "noindex")),
     }
+    if page and not page.is_custom and page.page == PageContent.PAGE_HOME:
+        tabs["banners"] = ("Баннеры", ("hero_label", "subtitle", "hero_button_text"))
     tab = request.GET.get("tab") or ("texts" if page else "properties")
     if tab not in tabs:
         tab = "texts"
@@ -571,222 +577,6 @@ def page_content_reorder(request):
     return JsonResponse({"saved": True})
 
 
-BUILDER_TYPES = {
-    "section", "container", "columns", "text", "heading", "image", "button",
-    "icon", "link", "banner", "slider", "video", "gallery", "products",
-    "category", "form", "advantages", "faq", "html", "divider",
-}
-
-SAFE_CSS_PROPERTIES = {
-    "color", "background-color", "font-family", "font-size", "font-weight",
-    "line-height", "text-align", "padding", "padding-top", "padding-right",
-    "padding-bottom", "padding-left", "margin", "margin-top", "margin-right",
-    "margin-bottom", "margin-left", "width", "height", "min-height", "max-width",
-    "border", "border-radius", "box-shadow", "opacity", "display",
-    "align-items", "justify-content", "grid-template-columns", "gap",
-}
-
-CSS_VALUE_RE = re.compile(r"^[^;<>{}]{0,180}$")
-
-
-def _safe_builder_url(value, *, image=False):
-    value = str(value or "").strip()
-    if not value or "\\" in value or any(ord(char) < 32 for char in value):
-        return ""
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return ""
-    if value.startswith("/") and not value.startswith("//"):
-        return value
-    if parsed.scheme in {"http", "https"} and parsed.netloc:
-        return value
-    if not image and (value.startswith("#") or (parsed.scheme in {"mailto", "tel"} and parsed.path)):
-        return value
-    return ""
-
-
-class _BuilderHTMLSanitizer(HTMLParser):
-    allowed_tags = {
-        "a", "b", "blockquote", "br", "div", "em", "h2", "h3", "h4",
-        "i", "li", "ol", "p", "span", "strong", "u", "ul",
-    }
-    void_tags = {"br"}
-    blocked_tags = {"embed", "form", "iframe", "math", "object", "script", "style", "svg"}
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.output = []
-        self.open_tags = []
-        self.blocked = []
-
-    def handle_starttag(self, tag, attrs):
-        if self.blocked:
-            if tag in self.blocked_tags:
-                self.blocked.append(tag)
-            return
-        if tag in self.blocked_tags:
-            self.blocked.append(tag)
-            return
-        if tag not in self.allowed_tags:
-            return
-        safe_attrs = self.safe_attributes(tag, dict(attrs))
-        attrs_text = "".join(f' {name}="{html.escape(value, quote=True)}"' for name, value in safe_attrs.items())
-        self.output.append(f"<{tag}{attrs_text}>")
-        if tag not in self.void_tags:
-            self.open_tags.append(tag)
-
-    def safe_attributes(self, tag, attributes):
-        safe_attrs = {}
-        if tag == "a":
-            href = _safe_builder_url(attributes.get("href"))
-            if href:
-                safe_attrs["href"] = href
-            title = attributes.get("title")
-            if title:
-                safe_attrs["title"] = title[:180]
-        return safe_attrs
-
-    def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs)
-        if tag in self.allowed_tags and tag not in self.void_tags:
-            self.handle_endtag(tag)
-
-    def handle_endtag(self, tag):
-        if self.blocked:
-            if tag == self.blocked[-1]:
-                self.blocked.pop()
-            return
-        if tag in self.void_tags:
-            return
-        if tag not in self.open_tags:
-            return
-        while self.open_tags:
-            open_tag = self.open_tags.pop()
-            self.output.append(f"</{open_tag}>")
-            if open_tag == tag:
-                break
-
-    def handle_data(self, data):
-        if not self.blocked:
-            self.output.append(html.escape(data))
-
-    def get_html(self):
-        while self.open_tags:
-            self.output.append(f"</{self.open_tags.pop()}>")
-        return "".join(self.output)
-
-
-def _sanitize_css(value):
-    if not isinstance(value, dict):
-        return {}
-    result = {}
-    for key, css_value in value.items():
-        key = str(key).strip().lower()
-        if key in SAFE_CSS_PROPERTIES:
-            css_value = str(css_value).strip()
-            if CSS_VALUE_RE.fullmatch(css_value):
-                result[key] = css_value
-    return result
-
-
-def _sanitize_html(value, *, limit=10000):
-    parser = _BuilderHTMLSanitizer()
-    parser.feed(str(value or "")[:limit])
-    parser.close()
-    return parser.get_html()
-
-
-def sanitize_builder_structure(raw, depth=0, budget=None, used_ids=None):
-    if budget is None:
-        budget = [300]
-    if used_ids is None:
-        used_ids = set()
-    if depth > 6 or not isinstance(raw, list) or budget[0] <= 0:
-        return []
-    result = []
-    for index, item in enumerate(raw):
-        if budget[0] <= 0:
-            break
-        budget[0] -= 1
-        if not isinstance(item, dict):
-            continue
-        kind = str(item.get("type", "")).strip().lower()
-        if kind not in BUILDER_TYPES:
-            continue
-        base_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(item.get("id", "")))[:80] or f"block-{index}"
-        element_id = base_id
-        suffix = 1
-        while element_id in used_ids:
-            element_id = f"{base_id}-{suffix}"
-            suffix += 1
-        used_ids.add(element_id)
-        content = item.get("content", {})
-        if not isinstance(content, dict):
-            content = {}
-        safe_content = {}
-        for key, value in content.items():
-            key = re.sub(r"[^a-zA-Z0-9_-]", "", str(key))[:40]
-            if not key:
-                continue
-            if isinstance(value, str):
-                if key == "html":
-                    safe_content[key] = _sanitize_html(value)
-                elif key in {"url", "href", "src"}:
-                    safe_content[key] = _safe_builder_url(value, image=kind == "image" or key == "src")
-                else:
-                    safe_content[key] = value[:10000]
-            elif isinstance(value, (int, float, bool)):
-                safe_content[key] = value
-        styles = _sanitize_css(item.get("styles", {}))
-        responsive = item.get("responsive", {})
-        if not isinstance(responsive, dict):
-            responsive = {}
-        css_parts = [f"{key}:{value}" for key, value in styles.items()]
-        node = {
-            "id": element_id,
-            "type": kind,
-            "content": safe_content,
-            "styles": styles,
-            "responsive": {
-                "hidden_mobile": bool(responsive.get("hidden_mobile")),
-                "hidden_tablet": bool(responsive.get("hidden_tablet")),
-            },
-            "style_css": ";".join(css_parts),
-        }
-        if "children" in item:
-            node["children"] = sanitize_builder_structure(item.get("children"), depth + 1, budget, used_ids)
-        result.append(node)
-    return result
-
-
-BLOCK_LABELS = dict(zip(
-    ("heading", "text", "image", "button", "banner", "slider", "video", "gallery",
-     "products", "category", "form", "advantages", "faq", "html", "divider",
-     "container", "columns", "section", "link", "icon"),
-    ("Заголовок", "Текст", "Изображение", "Кнопка", "Баннер", "Слайдер", "Видео", "Галерея",
-     "Товары", "Категории", "Форма", "Преимущества", "Вопросы и ответы", "HTML", "Разделитель",
-     "Контейнер", "Колонки", "Секция", "Ссылка", "Иконка"),
-))
-BLOCK_GROUPS = {"section", "container", "columns", "banner"}
-CREATABLE_BLOCKS = BLOCK_GROUPS | {"heading", "text", "image", "button", "video", "html", "divider", "link"}
-PLACEHOLDER_BLOCKS = {"slider", "gallery", "products", "category", "form", "advantages", "faq"}
-BLOCK_STYLES = {
-    "color": "Цвет текста", "background-color": "Цвет фона", "font-size": "Размер шрифта",
-    "font-weight": "Начертание", "text-align": "Выравнивание", "padding": "Внутренний отступ",
-    "margin": "Внешний отступ", "min-height": "Минимальная высота",
-    "border-radius": "Скругление", "opacity": "Прозрачность (от 0 до 1)",
-}
-BLOCK_FIELDS = {
-    "heading": ("text", "level"), "image": ("url", "alt"), "html": ("html",),
-    "button": ("text", "url"), "link": ("text", "url"), "video": ("text", "url"),
-    "banner": ("text", "src", "alt"), "divider": (),
-    **dict.fromkeys(PLACEHOLDER_BLOCKS, ()),
-}
-BLOCK_FIELD_LABELS = {"text": "Текст", "level": "Уровень заголовка", "url": "Адрес",
-                      "alt": "Описание изображения", "html": "HTML-код", "src": "Адрес изображения"}
-
-
 def _block_rows(nodes, prefix="", depth=0):
     if not isinstance(nodes, list):
         return
@@ -795,129 +585,213 @@ def _block_rows(nodes, prefix="", depth=0):
             continue
         path = f"{prefix}.{index}" if prefix else str(index)
         kind = node.get("type")
+        kind = kind if isinstance(kind, str) else ""
         content = node.get("content") or {}
         teaser = (content.get("text") or content.get("alt") or "") if isinstance(content, dict) else ""
         yield {
-            "path": path, "depth": depth, "node": node, "siblings": nodes, "index": index,
+            "path": path, "depth": depth, "node": node,
             "label": BLOCK_LABELS.get(kind, kind or "Блок"), "teaser": teaser,
-            "up": index > 0, "down": index + 1 < len(nodes),
         }
         yield from _block_rows(node.get("children"), path, depth + 1)
 
 
+EDITABLE_TEXT_FIELDS = {
+    "heading": ("text",), "text": ("text",), "image": ("alt",), "banner": ("text", "alt"),
+    "video": ("text",), "home-heading": ("text",), "home-note": ("text", "description"),
+    "home-banner": ("text", "description"), "container": ("text",), "columns": ("text",),
+    "section": ("text",),
+}
+IMAGE_FIELDS = {"image": "url", "banner": "src"}
+EDITOR_FIELDS = {"csrfmiddlewaretoken", "version", "action", "block"}
+
+
+def _editor_styles(kind):
+    if kind not in {"heading", "text", "image", "banner", "video", "divider"} | BLOCK_GROUPS:
+        return {}
+    allowed = {"background-color", "border-radius"}
+    if kind in {"heading", "text", "video"}:
+        allowed.update({"color", "font-size", "font-family", "font-weight", "text-align"})
+    return {key: label for key, label in applicable_block_styles(kind).items() if key in allowed}
+
+
+def _editor_style_value(kind, key, value):
+    if not isinstance(value, str) or key not in _editor_styles(kind) or key not in safe_block_styles({key: value}, kind):
+        return False
+    if key in {"font-size", "border-radius"}:
+        if value == "0":
+            return key == "border-radius"
+        match = re.fullmatch(r"(\d*\.?\d+)(px|rem)", value)
+        if not match:
+            return False
+        size = float(match[1]) * (16 if match[2] == "rem" else 1)
+        return 12 <= size <= 64 if key == "font-size" else size <= 32
+    return True
+
+
+def _set_block_styles(node, changes):
+    if not changes:
+        return
+    styles = stored_block_styles(node)
+    for key, value in changes.items():
+        if value:
+            styles[key] = value
+        else:
+            styles.pop(key, None)
+    node["styles"] = styles
+    stored_css = node.get("style_css")
+    if isinstance(stored_css, str):
+        untouched = [part for part in stored_css.split(";")
+                     if part and part.partition(":")[0].strip().lower() not in changes]
+        node["style_css"] = ";".join([*untouched, *(f"{key}:{value}" for key, value in changes.items() if value)])
+    else:
+        node["style_css"] = ";".join(f"{key}:{value}" for key, value in filter_block_css(styles).items())
+
+
 def _block_update(node, data):
     kind = node.get("type")
+    text_fields = EDITABLE_TEXT_FIELDS.get(kind, ())
+    styles = _editor_styles(kind)
+    image_key = IMAGE_FIELDS.get(kind)
+    allowed = EDITOR_FIELDS | {f"content-{key}" for key in text_fields}
+    allowed |= {f"{prefix}-{key}" for prefix in ("style", "reset") for key in styles}
+    if image_key:
+        allowed.add("replace-image")
+    if (not text_fields and not styles and not image_key) or set(data) - allowed:
+        raise ValueError("Можно менять только доступное содержимое и оформление существующего блока.")
     content = node.get("content")
-    if not isinstance(content, dict):
-        content = {}
-    changes = {
-        key: data[f"content-{key}"].strip()
-        for key in BLOCK_FIELDS.get(kind, ("text",))
-        if f"content-{key}" in data and data[f"content-{key}"].strip() != str(content.get(key) or "")
-    }
-    image_key = {"image": "url", "banner": "src"}.get(kind)
-    if image_key and data.get("replace-image"):
-        media_id = data["replace-image"]
+    content = dict(content) if isinstance(content, dict) else {}
+    new_content = {**content, **{
+        key: data[f"content-{key}"].strip()[:10000] for key in text_fields if f"content-{key}" in data
+    }}
+    if image_key and (media_id := data.get("replace-image")):
         media = SiteMedia.objects.filter(pk=media_id, media_type=SiteMedia.TYPE_IMAGE).first() if media_id.isdecimal() and len(media_id) < 19 else None
-        if not media or not media.file:
+        image_url = available_image_file_url(media.file) if media else ""
+        if not image_url or not _revision_image_url(kind, image_key, image_url):
             raise ValueError("Выберите доступное изображение из медиатеки.")
-        content["media_id"] = media.pk
-        changes[image_key] = media.file.url
-    elif image_key and image_key in changes:
-        content.pop("media_id", None)
-    if changes:
-        normalized = sanitize_builder_structure([{"type": kind, "content": changes}])[0]["content"]
-        if any(changes.get(key) and not normalized.get(key) for key in ("url", "href", "src")):
-            raise ValueError("Укажите полный HTTP(S)-адрес или путь, начинающийся с /.")
-        content.update(normalized)
-        node["content"] = content
+        new_content.update({image_key: image_url, "media_id": media.pk})
+    if new_content != content:
+        node["content"] = new_content
 
-    styles = node.get("styles") or {}
-    if isinstance(styles, dict):
-        style_edits = {key: data[f"style-{key}"].strip() for key in BLOCK_STYLES
-                       if f"style-{key}" in data and data[f"style-{key}"].strip() != str(styles.get(key) or "")}
-        if style_edits:
-            validated = _sanitize_css(style_edits)
-            if validated.keys() != style_edits.keys():
-                raise ValueError("Проверьте значения параметров оформления.")
-            for key, value in validated.items():
-                if value:
-                    styles[key] = value
+    current_styles = stored_block_styles(node)
+    changes = {}
+    for key, label in styles.items():
+        value = data.get(f"style-{key}", "").strip()
+        if data.get(f"reset-{key}") == "1":
+            if key in current_styles:
+                changes[key] = ""
+        elif value and value != current_styles.get(key):
+            if not _editor_style_value(kind, key, value):
+                raise ValueError(f"Проверьте параметр оформления «{label}».")
+            changes[key] = value
+    _set_block_styles(node, changes)
+
+
+def _revision_image_url(kind, key, value):
+    block = sanitize_builder_structure([{"type": kind, "content": {key: value}}])[0]
+    return block["content"].get(key)
+
+
+def _copy_editable_block(target, source):
+    kind = target.get("type")
+    if not isinstance(kind, str):
+        return
+    incoming = source.get("content")
+    current = target.get("content")
+    if isinstance(incoming, dict):
+        content = dict(current) if isinstance(current, dict) else {}
+        for key in EDITABLE_TEXT_FIELDS.get(kind, ()):
+            if isinstance(incoming.get(key), str):
+                content[key] = incoming[key][:10000]
+            elif key in content and key not in incoming:
+                content.pop(key)
+        image_key = IMAGE_FIELDS.get(kind)
+        if image_key and isinstance(incoming.get(image_key), str):
+            image = _revision_image_url(kind, image_key, incoming[image_key])
+            if image:
+                content[image_key] = image
+                if type(incoming.get("media_id")) is int:
+                    content["media_id"] = incoming["media_id"]
                 else:
-                    styles.pop(key, None)
-            node["styles"] = styles
-            stored_css = node.get("style_css")
-            if isinstance(stored_css, str):
-                untouched = [part for part in stored_css.split(";")
-                             if part and part.partition(":")[0].strip().lower() not in validated]
-                edited = [f"{key}:{value}" for key, value in validated.items() if value]
-                node["style_css"] = ";".join([*untouched, *edited])
-            else:
-                node["style_css"] = ";".join(f"{key}:{value}" for key, value in _sanitize_css(styles).items())
-    if "visibility-fields" in data:
-        responsive = node.get("responsive")
-        if not isinstance(responsive, dict):
-            responsive = {}
-        for key in ("hidden_mobile", "hidden_tablet"):
-            checked = key in data
-            if checked != bool(node.get(f"public_{key}")):
-                responsive[key] = checked
-                node[f"public_{key}"] = checked
-        if responsive:
-            node["responsive"] = responsive
+                    content.pop("media_id", None)
+        if content != current and (content or isinstance(current, dict)):
+            target["content"] = content
+    incoming_styles = stored_block_styles(source)
+    current_styles = stored_block_styles(target)
+    changes = {}
+    for key in _editor_styles(kind):
+        value = incoming_styles.get(key, "")
+        if value != current_styles.get(key, "") and (not value or _editor_style_value(kind, key, value)):
+            changes[key] = value
+    _set_block_styles(target, changes)
 
 
-def _block_action(structure, rows, data):
-    action = data.get("action")
-    row = rows.get(data.get("block"))
-    if action == "add":
-        kind = data.get("kind")
-        if kind not in CREATABLE_BLOCKS or len(rows) >= 300:
-            raise ValueError("Проверьте тип блока. На странице допускается до 300 блоков.")
-        target = structure
-        if row:
-            if row["node"].get("type") not in BLOCK_GROUPS or row["depth"] >= 6:
-                raise ValueError("Этот блок не поддерживает вложенные элементы.")
-            target = row["node"].setdefault("children", [])
-            if not isinstance(target, list):
-                raise ValueError("У этого блока нестандартная структура вложенности.")
-        new = {"id": f"block-{uuid4().hex}", "type": kind, "content": {}}
-        target.append(new)
-        return next(item["path"] for item in _block_rows(structure) if item["node"] is new)
-    if not row:
-        raise ValueError("Блок не найден. Обновите страницу и повторите действие.")
-    siblings, index, node = row["siblings"], row["index"], row["node"]
-    if action == "edit" and node.get("type") in BLOCK_LABELS:
-        _block_update(node, data)
-        return row["path"]
-    if action == "move":
-        destination = data.get("destination")
-        parent = rows.get(destination)
-        if destination and (not parent or parent["node"].get("type") not in BLOCK_GROUPS
-                            or destination == row["path"] or destination.startswith(row["path"] + ".")):
-            raise ValueError("Выберите допустимый родительский блок.")
-        target = parent["node"].setdefault("children", []) if parent else structure
-        height = max((child["depth"] for child in _block_rows([node])), default=0)
-        if not isinstance(target, list) or (parent and parent["depth"] + height >= 6):
-            raise ValueError("Превышена допустимая вложенность блоков.")
-        siblings.pop(index)
-        target.append(node)
-    elif action == "delete":
-        siblings.pop(index)
-    elif action == "duplicate":
-        duplicate = copy.deepcopy(node)
-        descendants = list(_block_rows([duplicate]))
-        if len(rows) + len(descendants) > 300:
-            raise ValueError("На странице допускается до 300 блоков.")
-        for child in descendants:
-            child["node"]["id"] = f"block-{uuid4().hex}"
-        siblings.insert(index + 1, duplicate)
-    elif action in {"up", "down"} and row[action]:
-        other = index + (-1 if action == "up" else 1)
-        siblings[other], siblings[index] = siblings[index], siblings[other]
-    else:
-        raise ValueError("Действие недоступно для выбранного блока.")
-    return ""
+def _apply_block_revision(target, source, *, only=None):
+    target_rows, source_rows = list(_block_rows(target)), list(_block_rows(source))
+
+    def identity(row):
+        block_id = row["node"].get("id")
+        kind = row["node"].get("type")
+        return block_id if isinstance(block_id, str) else "", kind if isinstance(kind, str) else ""
+
+    target_counts = Counter(map(identity, target_rows))
+    source_counts = Counter(map(identity, source_rows))
+    indexed = {identity(row): row for row in source_rows}
+    same_tree = [(row["path"], identity(row)) for row in target_rows] == [
+        (row["path"], identity(row)) for row in source_rows
+    ]
+    anonymous = {row["path"]: row for row in source_rows} if same_tree else {}
+    matched = False
+    for row in target_rows:
+        key = identity(row)
+        if key[0] and target_counts[key] == source_counts[key] == 1:
+            previous = indexed[key]
+        elif not key[0]:
+            previous = anonymous.get(row["path"])
+        else:
+            previous = None
+        if previous and (only is None or previous["path"] == only):
+            _copy_editable_block(row["node"], previous["node"])
+            matched = True
+    return matched
+
+
+def _apply_home_revision(target, source):
+    current_sections = home_sections(target)
+    saved = source.get("home_sections") if isinstance(source, dict) else None
+    if not isinstance(saved, dict):
+        return target
+    for key, incoming in home_sections(source).items():
+        if key not in saved:
+            continue
+        current = current_sections[key]
+        updated = copy.deepcopy(current)
+        _copy_editable_block(updated, incoming)
+        if updated != current:
+            target = save_home_section(target, key, updated)
+    return target
+
+
+def _history_design(design, *, home):
+    if home:
+        return {**(design if isinstance(design, dict) else {}), "home_sections": home_sections(design)}
+    return design
+
+
+def _restored_draft(page, revision):
+    structure, design = page.working_blocks()
+    _apply_block_revision(structure, revision.structure)
+    if not page.is_custom and page.page == PageContent.PAGE_HOME:
+        design = _apply_home_revision(design, revision.design)
+    return structure, design
+
+
+def _publishable_blocks(page, structure, design):
+    published = copy.deepcopy(page.published_structure)
+    _apply_block_revision(published, structure)
+    public_design = page.published_design
+    if not page.is_custom and page.page == PageContent.PAGE_HOME:
+        public_design = _apply_home_revision(public_design, design)
+    return published, public_design
 
 
 def _page_preview_url(page):
@@ -928,19 +802,58 @@ def _page_preview_url(page):
             "offer": "/documents/offer/"}.get(page.page, "")
 
 
-def _working_blocks(page):
-    if page.draft_structure or page.draft_design or page.builder_revisions.exists():
-        return page.draft_structure, page.draft_design
-    return page.published_structure, page.published_design
-
-
 def builder_page(request, pages, page_id):
     from .legal import LEGAL_KEYS
 
     page = get_object_or_404(pages, pk=page_id)
+    if not _page_preview_url(page):
+        raise PermissionDenied
     if not page.is_custom and page.page in LEGAL_KEYS and not has_section_access(request.user, "legal"):
         raise PermissionDenied
     return page
+
+
+def _edited_system_block(design, key, data):
+    node = home_sections(design)[key]
+    _block_update(node, data)
+    return home_sections(save_home_section(design, key, node))[key]
+
+
+@management_required
+@require_POST
+@never_cache
+def page_builder_preview(request, page_id):
+    page = builder_page(request, PageContent, page_id)
+    if request.POST.get("version") != page.updated_at.isoformat():
+        return HttpResponseBadRequest("Страница изменилась. Обновите редактор.", content_type="text/plain")
+    structure, design = page.working_blocks()
+    key = request.POST.get("block")
+    try:
+        if not page.is_custom and page.page == PageContent.PAGE_HOME and key in HOME_SECTIONS:
+            design = save_home_section(design, key, _edited_system_block(design, key, request.POST))
+        else:
+            rows = {row["path"]: row for row in _block_rows(structure)}
+            row = rows.get(key)
+            if not row or row["node"].get("type") not in BLOCK_LABELS:
+                raise ValueError("Блок не найден. Обновите редактор.")
+            _block_update(row["node"], request.POST)
+    except ValueError as error:
+        return HttpResponseBadRequest(str(error), content_type="text/plain")
+
+    path, _, query = _page_preview_url(page).partition("?")
+    storefront = copy.copy(request)
+    storefront.method = "GET"
+    storefront.path = storefront.path_info = path
+    storefront.GET = QueryDict(query, mutable=True)
+    storefront.GET["preview_builder"] = "1"
+    storefront.META = {**request.META, "REQUEST_METHOD": "GET", "QUERY_STRING": storefront.GET.urlencode()}
+    storefront.resolver_match = resolve(path)
+    storefront.block_preview_overlay = (page.pk, structure, design)
+    match = storefront.resolver_match
+    response = match.func(storefront, *match.args, **match.kwargs)
+    response["X-Frame-Options"] = "SAMEORIGIN"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @management_required
@@ -955,14 +868,19 @@ def page_builder(request, page_id):
                 page = builder_page(request, PageContent.objects.select_for_update(), page_id)
                 if request.POST.get("version") != page.updated_at.isoformat():
                     raise ValueError("Страница уже изменена. Повторите действие с актуальной версией.")
-                structure, design = _working_blocks(page)
+                structure, design = page.working_blocks()
+                home = not page.is_custom and page.page == "home"
                 action = request.POST.get("action")
+                if action not in {"edit", "save_block", "publish", "restore"}:
+                    raise ValueError("Структура страницы защищена. Можно редактировать только существующие блоки.")
+                if action in {"publish", "restore"} and set(request.POST) - (EDITOR_FIELDS | {"revision"}):
+                    raise ValueError("Для этой операции нельзя передавать содержимое или структуру блоков.")
                 selected = ""
                 fields = ["draft_structure", "draft_design", "updated_at"]
-                if page.published_structure and not page.builder_revisions.exists():
+                if (page.published_structure or page.published_design) and not page.builder_revisions.exists():
                     BuilderRevision.objects.create(
                         page=page, structure=copy.deepcopy(page.published_structure),
-                        design=copy.deepcopy(page.published_design), label="Исходная опубликованная версия",
+                        design=_history_design(page.published_design, home=home), label="Исходная опубликованная версия",
                         created_by=request.user,
                     )
                 if action == "restore":
@@ -970,59 +888,90 @@ def page_builder(request, page_id):
                     if not revision_id.isdecimal() or len(revision_id) >= 19:
                         raise ValueError("Выберите версию для восстановления.")
                     revision = get_object_or_404(page.builder_revisions, pk=revision_id)
-                    structure, design = revision.structure, revision.design
+                    structure, design = _restored_draft(page, revision)
                 elif action == "publish":
-                    if page.page in {"privacy", "offer"}:
-                        design = {**(design or {}), "document_blocks": True}
-                    page.published_structure = copy.deepcopy(structure)
-                    page.published_design = copy.deepcopy(design)
+                    page.published_structure, page.published_design = _publishable_blocks(page, structure, design)
                     fields.extend(["published_structure", "published_design"])
+                elif home and request.POST.get("block") in HOME_SECTIONS:
+                    selected = request.POST["block"]
+                    protected = _edited_system_block(design, selected, request.POST)
+                    design = save_home_section(design, selected, protected)
+                    if action == "save_block":
+                        public_node = home_sections(page.published_design)[selected]
+                        _copy_editable_block(public_node, protected)
+                        page.published_design = save_home_section(page.published_design, selected, public_node)
+                        fields.append("published_design")
                 else:
                     rows = {row["path"]: row for row in _block_rows(structure)}
-                    if action == "add" and not structure and not page.published_structure:
-                        design = {**(design or {}), "append_to_page": True}
-                    selected = _block_action(structure, rows, request.POST)
+                    requested = rows.get(request.POST.get("block"))
+                    if not requested:
+                        raise ValueError("Блок не найден. Обновите редактор.")
+                    selected = requested["path"]
+                    _block_update(requested["node"], request.POST)
+                    if action == "save_block":
+                        published = copy.deepcopy(page.published_structure)
+                        if _apply_block_revision(published, structure, only=selected):
+                            page.published_structure = published
+                            fields.append("published_structure")
+                        else:
+                            raise ValueError("Этот блок есть только в прежнем черновике. Его можно сохранить в черновике.")
                 page.draft_structure, page.draft_design = structure, design
                 page.save(update_fields=fields)
-                label = {"publish": "Опубликованная версия", "restore": "Восстановленная версия"}.get(action, "Черновик")
-                BuilderRevision.objects.create(page=page, structure=structure, design=design,
-                                               label=label, created_by=request.user)
+                label = {"publish": "Опубликованная версия", "save_block": "Публикация одного блока",
+                         "restore": "Восстановленная версия"}.get(action, "Черновик")
+                publication = action in {"publish", "save_block"}
+                BuilderRevision.objects.create(
+                    page=page, structure=page.published_structure if publication else structure,
+                    design=_history_design(page.published_design if publication else design, home=home),
+                    label=label, created_by=request.user,
+                )
                 log_change(request, page, CHANGE, label)
         except ValueError as error:
             messages.error(request, str(error))
+            block = request.POST.get("block", "")
+            if re.fullmatch(r"[0-9.]{1,30}", block) or block in HOME_SECTIONS:
+                url += f"?block={block}"
         else:
-            messages.success(request, "Блоки опубликованы." if action == "publish" else "Черновик сохранён.")
+            messages.success(request, {"publish": "Блоки опубликованы.",
+                                       "save_block": "Блок сохранён и опубликован."}.get(action, "Черновик сохранён."))
             if selected:
                 url += f"?block={selected}"
         return redirect(url)
 
     page = builder_page(request, PageContent, page_id)
-    structure, design = _working_blocks(page)
+    structure, design = page.working_blocks()
     rows = {row["path"]: row for row in _block_rows(structure)}
-    selected = rows.get(request.GET.get("block"))
+    selected_path = request.GET.get("block")
+    home_rows = {}
+    if not page.is_custom and page.page == "home":
+        home_rows = {
+            key: {"path": key, "node": node, "label": HOME_SECTIONS[key][0], "fixed": True}
+            for key, node in home_sections(design).items()
+        }
+    selected = rows.get(selected_path) or home_rows.get(selected_path)
     kind = selected["node"].get("type") if selected else None
-    move_targets = [
-        row for row in rows.values()
-        if selected and row["node"].get("type") in BLOCK_GROUPS
-        and row["path"] != selected["path"] and not row["path"].startswith(selected["path"] + ".")
-    ]
     fields, styles = [], []
-    if kind in BLOCK_LABELS:
+    image = None
+    if isinstance(kind, str) and kind in BLOCK_LABELS:
         node = selected["node"]
         content = node.get("content") if isinstance(node.get("content"), dict) else {}
-        style_values = node.get("styles") if isinstance(node.get("styles"), dict) else {}
-        for key in BLOCK_FIELDS.get(kind, ("text",)):
+        style_values = stored_block_styles(node)
+        for key in EDITABLE_TEXT_FIELDS.get(kind, ()):
             fields.append((key, BLOCK_FIELD_LABELS[key], content.get(key, "")))
-        styles = [(key, label, style_values.get(key, "")) for key, label in BLOCK_STYLES.items()]
+        if image_key := IMAGE_FIELDS.get(kind):
+            image = {"url": _revision_image_url(kind, image_key, content.get(image_key, ""))}
+        styles = [(key, label, style_values.get(key, "")) for key, label in _editor_styles(kind).items()]
+    can_publish = bool(selected) and (
+        selected.get("fixed") or _apply_block_revision(copy.deepcopy(page.published_structure), structure, only=selected_path)
+    )
     preview = _page_preview_url(page)
     return render(request, "store/management/page_blocks.html", {
         "section": "pages", "content_section": "blocks", "page": page, "rows": rows.values(),
-        "selected": selected, "block_version": page.updated_at.isoformat(),
-        "block_fields": fields, "block_styles": styles, "placeholder_block": kind in PLACEHOLDER_BLOCKS,
-        "block_types": [(key, label) for key, label in BLOCK_LABELS.items() if key in CREATABLE_BLOCKS],
-        "can_add_child": kind in BLOCK_GROUPS, "move_targets": move_targets,
-        "has_draft": (structure, design) != (page.published_structure, page.published_design),
-        "preview_url": preview,
+        "home_rows": home_rows.values(), "selected": selected, "block_version": page.updated_at.isoformat(),
+        "block_fields": fields, "block_styles": styles, "block_fonts": BLOCK_FONTS, "block_image": image,
+        "block_can_publish": can_publish,
+        "has_draft": _publishable_blocks(page, structure, design) != (page.published_structure, page.published_design),
+        "preview_url": preview.partition("?")[0],
         "draft_preview_url": preview + ("&" if "?" in preview else "?") + "preview_builder=1" if preview else "",
         "revisions": page.builder_revisions.all()[:30],
     })
@@ -1031,61 +980,29 @@ def page_builder(request, page_id):
 @management_required
 @require_POST
 def page_builder_save(request, page_id):
-    page = builder_page(request, PageContent, page_id)
-    if len(request.body) > 1024 * 1024:
-        return HttpResponseBadRequest("Структура страницы не должна превышать 1 МБ.")
-    try:
-        payload = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return HttpResponseBadRequest("Некорректный JSON.")
-    if not isinstance(payload, dict) or not isinstance(payload.get("structure"), list):
-        return HttpResponseBadRequest("Ожидалась структура страницы.")
-    action = payload.get("action", "draft")
-    if action not in {"draft", "publish"}:
-        return HttpResponseBadRequest("Неизвестное действие конструктора.")
-    structure = sanitize_builder_structure(payload["structure"])
-    design = payload.get("design", {})
-    if not isinstance(design, dict):
-        design = {}
-    with transaction.atomic():
-        page.draft_structure = structure
-        page.draft_design = design
-        if action == "publish":
-            page.published_structure = copy.deepcopy(structure)
-            page.published_design = copy.deepcopy(design)
-            page.is_visible = True
-            revision = BuilderRevision.objects.create(
-                page=page,
-                structure=copy.deepcopy(structure),
-                design=copy.deepcopy(design),
-                label="Опубликованная версия",
-                created_by=request.user,
-            )
-        else:
-            revision = BuilderRevision.objects.create(
-                page=page,
-                structure=copy.deepcopy(structure),
-                design=copy.deepcopy(design),
-                label="Черновик",
-                created_by=request.user,
-            )
-        page.save(update_fields=["draft_structure", "draft_design", "published_structure", "published_design", "is_visible", "updated_at"])
-        log_change(request, page, CHANGE, "Опубликована версия конструктора" if action == "publish" else "Черновик конструктора сохранён")
-    return JsonResponse({"saved": True, "revision_id": revision.pk, "published": action == "publish"})
+    builder_page(request, PageContent, page_id)
+    return HttpResponseBadRequest("Массовая замена блоков отключена. Редактируйте существующие блоки по одному.")
 
 
 @management_required
 @require_POST
+@transaction.atomic
 def page_builder_restore(request, page_id, revision_id):
-    page = builder_page(request, PageContent, page_id)
+    page = builder_page(request, PageContent.objects.select_for_update(), page_id)
     revision = get_object_or_404(BuilderRevision, pk=revision_id, page=page)
-    structure = sanitize_builder_structure(revision.structure)
-    design = revision.design if isinstance(revision.design, dict) else {}
-    page.draft_structure = copy.deepcopy(structure)
-    page.draft_design = copy.deepcopy(design)
+    if request.POST.get("version") != page.updated_at.isoformat():
+        return HttpResponseBadRequest("Страница изменилась. Обновите редактор.")
+    if set(request.POST) - {"csrfmiddlewaretoken", "version"}:
+        return HttpResponseBadRequest("Восстановление принимает только ссылку на сохранённую версию.")
+    page.draft_structure, page.draft_design = _restored_draft(page, revision)
+    BuilderRevision.objects.create(
+        page=page, structure=page.draft_structure,
+        design=_history_design(page.draft_design, home=not page.is_custom and page.page == PageContent.PAGE_HOME),
+        label="Восстановленная версия", created_by=request.user,
+    )
     page.save(update_fields=["draft_structure", "draft_design", "updated_at"])
     log_change(request, page, CHANGE, f"Восстановлена версия конструктора от {revision.created_at:%Y-%m-%d %H:%M}")
-    return JsonResponse({"saved": True, "structure": structure, "design": design})
+    return JsonResponse({"saved": True, "structure": page.draft_structure, "design": page.draft_design})
 
 @management_required
 @management_editor

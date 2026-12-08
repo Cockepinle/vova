@@ -6,18 +6,17 @@
     {% include "store/partials/theme.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include "store/partials/seo.html" %}
-    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=45">
-    <link rel="stylesheet" href="{% static 'store/css/pages.css' %}?v=34">
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=47">
+    <link rel="stylesheet" href="{% static 'store/css/pages.css' %}?v=35">
     {% if promotion %}
       <link rel="stylesheet" href="{% static 'store/css/catalog.css' %}?v=60">
       <link rel="stylesheet" href="{% static 'store/css/product-cards.css' %}?v=6">
     {% endif %}
-    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=60">
-    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=2">{% endif %}
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=61">
+    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=4">{% endif %}
   </head>
   <body data-product-image-fallback="{% static 'store/images/no-photo.svg' %}">
     {% include "store/partials/header.html" %}
-    {% if builder_structure %}<main class="builder-public-page">{% include "store/partials/builder_blocks.html" with blocks=builder_structure %}</main>{% endif %}
     <main class="promotions-page">
       {% if promotion %}
       <section class="page-hero promotions-hero">
@@ -35,11 +34,9 @@
         </div>
       </section>
       {% else %}
-      <section class="page-hero promotions-hero">
+      <section class="page-hero promotions-hero promotions-list-heading">
         {% include "store/partials/hero_media.html" %}
-        <p class="eyebrow">{{ current_page.hero_label|default:"Специальные предложения" }}</p>
         <h1>{{ seo.h1|default:"Акции" }}</h1>
-        <p>{{ current_page.subtitle|default:"Специальные предложения на картонные коробки и упаковку." }}</p>
         {% include "store/partials/page_cta.html" %}
       </section>
       {% include "store/partials/page_content_text.html" %}
@@ -59,14 +56,15 @@
       {% endif %}
     </main>
     {% if promotion %}{% include "store/partials/catalog_product_modal.html" %}{% endif %}
+    {% include "store/partials/content_block_slot.html" %}
     {% include "store/partials/footer.html" %}
     {% include "store/partials/cart_drawer.html" %}
     {% include "store/partials/user_drawers.html" %}
     {% include "store/partials/cookie_modal.html" %}
     <script>window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};</script>
-    <script src="{% static 'store/js/cart.js' %}?v=47"></script>
+    <script src="{% static 'store/js/cart.js' %}?v=48"></script>
     <script src="{% static 'store/js/account.js' %}?v=10"></script>
-    {% if promotion %}<script src="{% static 'store/js/catalog.js' %}?v=61"></script>{% endif %}
+    {% if promotion %}<script src="{% static 'store/js/catalog.js' %}?v=63"></script>{% endif %}
     <script src="{% static 'store/js/favorites.js' %}?v=27"></script>
     {% include "store/partials/mobile_actions.html" %}
     <script src="{% static 'store/js/responsive.js' %}?v=49"></script>

@@ -317,21 +317,21 @@ def category_products(request, category_id):
         except (KeyError, TypeError, ValueError, OverflowError):
             return JsonResponse({"error": "Проверьте товары и выберите категорию назначения."}, status=400)
         with transaction.atomic():
-            targets = {destination for _, destination in changes.values()}
-            existing = set(Category.objects.filter(pk__in=targets).order_by("pk")
+            affected = {category_id}
+            for source, destination in changes.values():
+                affected.update((source, destination))
+            existing = set(Category.objects.filter(pk__in=affected).order_by("pk")
                            .select_for_update(no_key=True).values_list("pk", flat=True))
-            if existing != targets:
-                return JsonResponse({"error": "Категория назначения больше не существует."}, status=409)
+            if existing != affected:
+                return JsonResponse({"error": "Одна из категорий больше не существует. Обновите список."}, status=409)
             products = list(Product.objects.select_for_update().filter(pk__in=changes).order_by("pk"))
             if len(products) != len(changes) or any(item.category_id != changes[item.pk][0] for item in products):
                 return JsonResponse({"error": "Категории товаров изменились. Обновите список и повторите операцию."}, status=409)
-            affected = {category.pk}
             for item in products:
                 source, item.category_id = changes[item.pk]
-                affected.update((source, item.category_id))
                 log_change(request, item, CHANGE, f"Категория товара изменена с {source} на {item.category_id}")
             Product.objects.bulk_update(products, ["category_id"])
-            totals = dict(Product.objects.filter(category_id__in=affected).values("category_id")
+            totals = dict(Product.objects.filter(category_id__in=affected).order_by().values("category_id")
                           .annotate(total=Count("pk")).values_list("category_id", "total"))
         return JsonResponse({"counts": {key: totals.get(key, 0) for key in affected}})
 

@@ -1,0 +1,4 @@
+<button type="button" class="card-cart-remove{% if favorite %} favorite-remove-cart{% endif %}" {% if not favorite %}data-card-remove="{{ product_id|default:'' }}"{% endif %}
+        title="Удалить из корзины" aria-label="Удалить из корзины" {% if not quantity %}hidden{% endif %}>
+  {% include "store/management/action_icon.html" with icon="delete" only %}
+</button>

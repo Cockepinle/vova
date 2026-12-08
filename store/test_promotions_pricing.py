@@ -56,7 +56,8 @@ class PromotionsPricingTests(TestCase):
         CartItem.objects.create(user=self.customer, product=self.product, quantity=3)
         self.client.force_login(self.customer)
         data = self.client.get(reverse("api_cart")).json()
-        self.assertEqual(data["count"], 3)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["total_quantity"], 3)
         self.assertEqual(data["total"], "360.00")
         self.assertEqual(Decimal(data["total_weight_kg"]), Decimal("1.500"))
         self.assertEqual(Decimal(data["total_volume_m3"]), Decimal("0.300"))
@@ -102,6 +103,26 @@ class PromotionsPricingTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.price, Decimal("120.00"))
         self.assertEqual(item.line_total, Decimal("240.00"))
+
+    def test_promotion_list_header_keeps_editable_title_and_offer_details(self):
+        from .models import PageContent
+
+        page, _ = PageContent.objects.get_or_create(page="promotions")
+        page.is_visible = True
+        page.h1 = "Наши акции"
+        page.hero_label = "Старый надзаголовок"
+        page.subtitle = "Старое описание списка"
+        page.save()
+        promotion = Promotion.objects.create(title="Акция недели", description="Описание конкретной акции")
+        promotion.products.add(self.product)
+        response = self.client.get(reverse("promotions"))
+        self.assertContains(response, "<h1>Наши акции</h1>")
+        self.assertNotContains(response, page.hero_label)
+        self.assertNotContains(response, page.subtitle)
+        self.assertContains(response, promotion.title)
+        detail = self.client.get(reverse("promotion_detail", args=[promotion.pk]))
+        self.assertContains(detail, promotion.description)
+        self.assertContains(detail, self.product.name)
 
     def test_only_current_active_promotions_are_public(self):
         now = timezone.now()

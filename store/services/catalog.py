@@ -7,6 +7,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from ..models import AttributeDefinition, Category, Product, ProductAttribute, SiteSettings
 from ..pricing import individual_price_map, resolve_product_price
+from ..uploads import available_image_file_url
 
 DEFAULT_SITE_SETTINGS = {
     "catalog_title": "Все товары",
@@ -309,13 +310,16 @@ def product_variants(product, request=None):
         if request is not None:
             request._catalog_variant_groups = cache
     group_id = product.variant_group_id
-    if group_id not in cache:
-        cache[group_id] = list(
-            get_store_products_queryset().filter(variant_group_id=group_id)
+    preview = bool(getattr(request, "_product_preview", False) and getattr(request, "_product_page", None) == product)
+    key = (group_id, preview)
+    if key not in cache:
+        products = Product.objects.all() if preview else get_store_products_queryset()
+        cache[key] = list(
+            products.filter(variant_group_id=group_id)
             .select_related(None).prefetch_related(None).prefetch_related("attributes__attribute")
             .order_by("variant_sort_order", "name", "pk")
         )
-    variants = cache[group_id]
+    variants = cache[key]
     if all(variant.pk != product.pk for variant in variants):
         variants = [product, *variants]
     result = []
@@ -336,7 +340,7 @@ def product_variants(product, request=None):
             "options": options,
             "sku": variant.sku or "",
             "label": " · ".join(labels) or variant.name,
-            "url": reverse("product_detail", args=[variant.slug]) + ("?preview=1" if variant is product else ""),
+            "url": reverse("product_detail", args=[variant.slug]) + ("?preview=1" if preview else ""),
             "data_url": reverse("api_product_detail", args=[variant.pk]),
             "current": variant.pk == product.pk,
             "availability": variant.availability,
@@ -420,8 +424,8 @@ def product_image_url(product):
         ):
             return product_image.display_url
     for media in product.media.all():
-        if media.file and media.is_image:
-            return media.file.url
+        if media.is_image and (url := available_image_file_url(media.file)):
+            return url
     return static("store/images/no-photo.svg")
 
 def product_search(products, query):
@@ -466,7 +470,7 @@ def serialize_product(product, request=None):
     media = list(product.media.all())
     media.extend(item.media for item in product_links if item.media_id and not item.media.is_image)
     media = list({item.pk: item for item in media}.values())
-    thumbs.extend(item.file.url for item in media if item.file and item.is_image)
+    thumbs.extend(url for item in media if item.is_image and (url := available_image_file_url(item.file)))
     thumbs = list(dict.fromkeys(thumbs))
     main_image = main_image or (thumbs[0] if thumbs else static("store/images/no-photo.svg"))
 

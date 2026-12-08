@@ -4,22 +4,26 @@ from uuid import uuid4
 from cloudinary import CloudinaryResource, uploader
 from cloudinary.exceptions import AuthorizationRequired, BadRequest, Error, NotAllowed, RateLimited
 from cloudinary_storage.storage import MediaCloudinaryStorage
-from django.core.files.storage import FileSystemStorage
+from django.conf import settings
 from urllib3.exceptions import HTTPError
 
-from .uploads import MediaProviderError
+from .uploads import LegacyMediaFileSystemStorage, MediaProviderError, cloud_media_resource_type
 
 
 class StoreCloudinaryStorage(MediaCloudinaryStorage):
-    video_extensions = {".mp4", ".webm", ".mov"}
-    raw_extensions = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt", ".zip"}
-    local_storage = FileSystemStorage()
+    local_storage = LegacyMediaFileSystemStorage()
+
+    def _get_prefix(self):
+        return settings.CLOUDINARY_STORAGE["PREFIX"]
+
+    def _is_active_cloud_name(self, name):
+        return name.startswith(self._get_prefix().strip("/") + "/")
 
     def is_local_name(self, name):
-        return not name.startswith(self._get_prefix().strip("/") + "/")
+        return not (self._is_active_cloud_name(name) or self.local_storage.legacy_cloud_url(name))
 
     def url(self, name):
-        if self.is_local_name(name):
+        if not self._is_active_cloud_name(name):
             return self.local_storage.url(name)
         return super().url(name)
 
@@ -28,27 +32,22 @@ class StoreCloudinaryStorage(MediaCloudinaryStorage):
         return CloudinaryResource(self._prepend_prefix(name), default_resource_type=resource_type).build_url(secure=True)
 
     def _open(self, name, mode="rb"):
-        if self.is_local_name(name):
+        if not self._is_active_cloud_name(name):
             return self.local_storage.open(name, mode)
         return super()._open(name, mode)
 
     def exists(self, name):
-        if self.is_local_name(name):
+        if not self._is_active_cloud_name(name):
             return self.local_storage.exists(name)
         return super().exists(name)
 
     def size(self, name):
-        if self.is_local_name(name):
+        if not self._is_active_cloud_name(name):
             return self.local_storage.size(name)
         return super().size(name)
 
     def _get_resource_type(self, name):
-        extension = PurePosixPath(name).suffix.lower()
-        if extension in self.video_extensions:
-            return "video"
-        if extension in self.raw_extensions:
-            return "raw"
-        return "image"
+        return cloud_media_resource_type(name)
 
     def get_available_name(self, name, max_length=None):
         # The upstream backend truncates the entire path, including its extension.
@@ -86,7 +85,7 @@ class StoreCloudinaryStorage(MediaCloudinaryStorage):
         return f"{public_id}.{extension}" if extension else public_id
 
     def delete(self, name):
-        if self.is_local_name(name):
+        if not self._is_active_cloud_name(name):
             return self.local_storage.delete(name)
         resource_type = self._get_resource_type(name)
         if resource_type == "raw":

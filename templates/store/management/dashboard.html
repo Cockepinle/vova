@@ -4,16 +4,16 @@
 
 {% block content %}
   <section class="stats-grid">
-    {% if management_access.products %}<article><span>Товары</span><strong>{{ stats.products }}</strong></article>{% endif %}
-    {% if management_access.products %}<article><span>Опубликовано</span><strong>{{ stats.published }}</strong></article>{% endif %}
-    {% if management_access.products %}<article><span>Черновики</span><strong>{{ stats.drafts }}</strong></article>{% endif %}
-    {% if management_access.categories %}<article><span>Категории</span><strong>{{ stats.categories }}</strong></article>{% endif %}
-    {% if management_access.orders %}<article><span>Заказы</span><strong>{{ stats.orders }}</strong></article>{% endif %}
-    {% if management_access.orders %}<article><span>Новые заказы</span><strong>{{ stats.new_orders }}</strong></article>{% endif %}
-    {% if management_access.orders %}<article><span>В обработке</span><strong>{{ stats.processing_orders }}</strong></article>{% endif %}
-    {% if management_access.employees %}<article><span>Сотрудники</span><strong>{{ stats.employees }}</strong></article>{% endif %}
-    {% if management_access.requests %}<article><span>Заявки</span><strong>{{ stats.requests }}</strong></article>{% endif %}
-    {% if management_access.fields %}<article><span>Пользовательские поля</span><strong>{{ stats.fields }}</strong></article>{% endif %}
+    {% if management_access.products %}<a class="dashboard-stat-link" href="{% url 'management_products' %}"><span>Товары</span><strong>{{ stats.products }}</strong></a>{% endif %}
+    {% if management_access.products %}<a class="dashboard-stat-link" href="{% url 'management_products' %}?status=published"><span>Опубликовано</span><strong>{{ stats.published }}</strong></a>{% endif %}
+    {% if management_access.products %}<a class="dashboard-stat-link" href="{% url 'management_products' %}?status=draft"><span>Черновики</span><strong>{{ stats.drafts }}</strong></a>{% endif %}
+    {% if management_access.categories %}<a class="dashboard-stat-link" href="{% url 'management_categories' %}"><span>Категории</span><strong>{{ stats.categories }}</strong></a>{% endif %}
+    {% if management_access.orders %}<a class="dashboard-stat-link" href="{% url 'management_orders' %}"><span>Заказы</span><strong>{{ stats.orders }}</strong></a>{% endif %}
+    {% if management_access.orders %}<a class="dashboard-stat-link" href="{% url 'management_orders' %}?status=new"><span>Новые заказы</span><strong>{{ stats.new_orders }}</strong></a>{% endif %}
+    {% if management_access.orders %}<a class="dashboard-stat-link" href="{% url 'management_orders' %}?status=processing"><span>В обработке</span><strong>{{ stats.processing_orders }}</strong></a>{% endif %}
+    {% if management_access.employees %}<a class="dashboard-stat-link" href="{% url 'management_employees' %}"><span>Сотрудники</span><strong>{{ stats.employees }}</strong></a>{% endif %}
+    {% if management_access.requests %}<a class="dashboard-stat-link" href="{% url 'management_requests' %}"><span>Заявки</span><strong>{{ stats.requests }}</strong></a>{% endif %}
+    {% if management_access.fields %}<a class="dashboard-stat-link" href="{% url 'management_fields' %}"><span>Пользовательские поля</span><strong>{{ stats.fields }}</strong></a>{% endif %}
     {% if management_access.orders %}<article><span>Выручка</span><strong>{{ stats.revenue }} ₽</strong></article>{% endif %}
   </section>
 

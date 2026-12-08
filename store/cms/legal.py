@@ -10,24 +10,25 @@ from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.utils.html import strip_tags
 
+from ..access import preview_page_blocks
 from ..legacy_documents import legacy_document
 from ..models import PageContent, SiteSettings
 from ..seo import metadata
 from ..services.site import apply_common_context
 from .common import CHANGE, log_change, messages
-from .content import _BuilderHTMLSanitizer
+from ..services.content_blocks import BuilderHTMLSanitizer
 
 LEGAL_KEYS = ("privacy", "offer")
 LEGAL_PERMISSION = "store.change_pagecontent"
 EDIT_FIELDS = ("title", "h1", "is_visible", "seo_title", "meta_description", "document_html")
 
 
-class LegalHTMLSanitizer(_BuilderHTMLSanitizer):
-    allowed_tags = _BuilderHTMLSanitizer.allowed_tags | {
+class LegalHTMLSanitizer(BuilderHTMLSanitizer):
+    allowed_tags = BuilderHTMLSanitizer.allowed_tags | {
         "h5", "h6", "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
     }
     void_tags = {"br", "embed", "input", "link", "meta"}
-    blocked_tags = (_BuilderHTMLSanitizer.blocked_tags - void_tags) | {"head", "template", "textarea", "button", "select"}
+    blocked_tags = (BuilderHTMLSanitizer.blocked_tags - void_tags) | {"head", "template", "textarea", "button", "select"}
 
     def safe_attributes(self, tag, attributes):
         result = super().safe_attributes(tag, attributes)
@@ -89,7 +90,7 @@ class LegalDocumentForm(forms.ModelForm):
         return cleaned
 
 
-def render_document(request, slug, page=None, *, preview=False, footer_label=None):
+def render_document(request, slug, page=None, *, preview=False, footer_label=None, builder_preview=False):
     config = SiteSettings.get_solo()
     context = {
         "document": legacy_document(slug, config),
@@ -98,8 +99,9 @@ def render_document(request, slug, page=None, *, preview=False, footer_label=Non
     }
     if page:
         context["current_page"] = page
-        context["builder_structure"] = page.published_structure
-        context["builder_design"] = page.published_design
+        context["builder_structure"] = (
+            preview_page_blocks(request, page)[0] if builder_preview else page.published_structure
+        )
     if preview:
         config = copy(config)
         setattr(config, f"footer_{slug}_label", footer_label)

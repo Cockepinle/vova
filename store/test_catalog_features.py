@@ -693,6 +693,23 @@ class CatalogFeaturesTests(TestCase):
         response = self.post_json('add_to_cart', {'product_id': unavailable.pk, 'quantity': 1})
         self.assertEqual(response.status_code, 409)
 
+    def test_staff_preview_lists_archived_variants_without_exposing_them_on_storefront(self):
+        group = VariantGroup.objects.create(name="Архивная группа")
+        self.product.variant_group = group
+        self.product.save(update_fields=["variant_group"])
+        archive = Category.objects.create(name="Архив", is_active=False)
+        archived = Product.objects.create(name="Архивный вариант", category=archive, price=10,
+                                          status=Product.STATUS_PUBLISHED, variant_group=group)
+        public = reverse("product_detail", args=[self.product.slug])
+        target = reverse("product_detail", args=[archived.slug])
+        self.assertNotContains(self.client.get(public), "Архивный вариант")
+        self.assertEqual(self.client.get(target + "?preview=1").status_code, 404)
+        self.client.force_login(self.staff)
+        response = self.client.get(public + "?preview=1")
+        self.assertContains(response, "Модификации")
+        self.assertContains(response, f'href="{target}?preview=1"')
+        self.assertContains(self.client.get(target + "?preview=1"), "Модификации")
+
     def test_variant_api_returns_individual_values_and_cart_uses_selected_variant(self):
         color = AttributeDefinition.objects.create(
             name='Цвет для переключения',
@@ -1323,7 +1340,8 @@ class CatalogFeaturesTests(TestCase):
         self.product.meta_description = 'Отдельное SEO-описание'
         self.product.save()
         response = self.client.get(url)
-        self.assertContains(response, '<h1>Упаковка для пиццы</h1>')
+        self.assertContains(response, f'<h1>{self.product.name}</h1>', count=1)
+        self.assertNotContains(response, '<h1>Упаковка для пиццы</h1>')
         self.assertContains(response, '<title>Заказать коробку</title>')
         self.assertContains(response, 'name="description" content="Отдельное SEO-описание"')
 
@@ -1487,9 +1505,13 @@ class CatalogFeaturesTests(TestCase):
         self.assertContains(response, 'data-purchase-disabled disabled>Предпросмотр')
 
     def test_gallery_and_related_media(self):
+        from .test_media_uploads import image_file
+
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(self.settings(MEDIA_ROOT=directory))
         ProductImage.objects.create(product=self.product, image_url='https://example.test/side.jpg')
         video = SiteMedia.objects.create(title='Обзор', file='site_media/review.mp4')
-        image = SiteMedia.objects.create(title='Схема', file='site_media/diagram.png')
+        image = SiteMedia.objects.create(title='Схема', file=image_file('diagram.png'))
         pdf = SiteMedia.objects.create(title='Инструкция', file='site_media/manual.pdf')
         self.product.media.add(video, image, pdf)
         data = self.client.get(reverse('api_products')).json()['products'][0]
@@ -1505,10 +1527,13 @@ class CatalogFeaturesTests(TestCase):
 
     def test_product_gallery_saves_selection_primary_order_and_unlinks_only(self):
         import json
+        from .test_media_uploads import image_file
 
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(self.settings(MEDIA_ROOT=directory))
         self.client.force_login(self.staff)
-        photo_a = SiteMedia.objects.create(title="Фото A", file="site_media/photo-a.png")
-        photo_b = SiteMedia.objects.create(title="Фото B", file="site_media/photo-b.jpg")
+        photo_a = SiteMedia.objects.create(title="Фото A", file=image_file("photo-a.png"))
+        photo_b = SiteMedia.objects.create(title="Фото B", file=image_file("photo-b.jpg", "JPEG"))
         document = SiteMedia.objects.create(title="Паспорт товара", file="site_media/manual.pdf")
         self.product.media.add(document)
         edit = reverse("management_product_edit", args=[self.product.pk])

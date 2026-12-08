@@ -7,10 +7,10 @@
     <meta name="robots" content="noindex,nofollow">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Панель управления{% endblock %} · PakLine</title>
-    <link rel="stylesheet" href="{% static 'store/css/management.css' %}?v=60">
-    <link rel="stylesheet" href="{% static 'store/css/management-editor.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'store/css/management.css' %}?v=63">
+    <link rel="stylesheet" href="{% static 'store/css/management-editor.css' %}?v=5">
     {% block management_styles %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'store/css/management-design.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'store/css/management-design.css' %}?v=4">
   </head>
   <body {% if request.management_editor %}data-management-embedded {% if request.method == 'GET' and request.GET.editor_saved == '1' %}data-management-saved data-management-record="{{ request.GET.record }}"{% endif %}{% endif %} data-management-user="{{ request.user.pk }}" data-management-post="{{ request.method }}" data-media-api="{% url 'management_media_api' %}" data-media-upload-api="{% url 'management_media_upload_api' %}" data-missing-image="{% static 'store/images/no-photo.svg' %}">
     <div class="mgmt-shell">
@@ -43,8 +43,16 @@
           <details class="nav-group" {% if section == 'orders' or section == 'requests' %}open{% endif %}>
             <summary aria-label="Управление заказами"><svg class="nav-icon" aria-hidden="true"><use href="#nav-order"/></svg><span class="nav-label">Управление заказами</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
-              {% if management_access.orders %}<a class="nav-link {% if section == 'orders' %}active{% endif %}" href="{% url 'management_orders' %}" title="Заказы"><svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Заказы</span>{% if new_orders_count %}<span class="nav-badge">{{ new_orders_count }}</span>{% endif %}</a>{% endif %}
-              {% if management_access.requests %}<a class="nav-link {% if section == 'requests' %}active{% endif %}" href="{% url 'management_requests' %}" title="Запросы КП"><svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Запросы КП</span></a>{% endif %}
+              {% if management_access.orders %}
+              <a class="nav-link {% if section == 'orders' %}active{% endif %}" href="{% url 'management_orders' %}" title="Заказы"{% if section == 'orders' %} aria-current="page"{% endif %}>
+                <svg class="nav-icon"><use href="#nav-order"/></svg><span class="nav-label">Заказы</span>{% if new_orders_count %}<span class="nav-badge">{{ new_orders_count }}</span>{% endif %}
+              </a>
+              {% endif %}
+              {% if management_access.requests %}
+              <a class="nav-link {% if section == 'requests' %}active{% endif %}" href="{% url 'management_requests' %}" title="Запросы на КП"{% if section == 'requests' %} aria-current="page"{% endif %}>
+                <svg class="nav-icon"><use href="#nav-page"/></svg><span class="nav-label">Запросы на КП</span>
+              </a>
+              {% endif %}
             </div>
           </details>
           {% endif %}
@@ -164,7 +172,7 @@
     </div>
     <script src="{% static 'store/js/image-upload.js' %}?v=3"></script>
     <script src="{% static 'store/js/media-upload-request.js' %}"></script>
-    <script src="{% static 'store/js/media-picker.js' %}?v=7"></script>
+    <script src="{% static 'store/js/media-picker.js' %}?v=8"></script>
     <script src="{% static 'store/js/management.js' %}?v=46"></script>
     <script src="{% static 'store/js/management-menu.js' %}"></script>
     <script src="{% static 'store/js/store-selects.js' %}?v=6"></script>

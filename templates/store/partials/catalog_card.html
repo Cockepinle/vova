@@ -23,7 +23,7 @@
         <button class="quantity-plus" type="button" aria-label="Увеличить количество" {% if not product.can_purchase %}disabled{% endif %}>+</button>
       </div>
     </div>
-    <button class="add-to-cart" type="button" {% if not product.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if not product.can_purchase %}Нет в наличии{% elif cart_quantity %}В корзине{% else %}В корзину{% endif %}</button>
+    <div class="card-cart-actions"><button class="add-to-cart" type="button" {% if not product.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if not product.can_purchase %}Нет в наличии{% elif cart_quantity %}В корзине{% else %}В корзину{% endif %}</button>{% include 'store/partials/card_cart_remove.html' with quantity=cart_quantity %}</div>
     <a class="catalog-details-button" href="{{ product.url }}">Подробнее</a>
   </div>
 </article>

@@ -1,6 +1,13 @@
 {% load static store_extras %}
 <footer class="site-footer" id="contacts">
-  {% if show_footer_cta %}
+  {% if home_footer_banner %}
+    <section class="footer-cta home-managed-banner">
+      <div><h2>{{ home_footer_banner.content.text }}</h2><p>{{ home_footer_banner.content.description|linebreaksbr }}</p></div>
+      <a href="{% url 'contacts' %}#request-form">{{ home_footer_banner.content.button }}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </section>
+  {% elif show_footer_cta %}
     <section class="footer-cta">
       <div>
         <h2>Нужно коммерческое предложение?</h2>

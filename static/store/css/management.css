@@ -318,10 +318,23 @@ textarea:focus {
   margin-bottom: 18px;
 }
 
-.stats-grid article {
+.stats-grid :is(article, .dashboard-stat-link) {
   border: 1px solid var(--line);
   background: var(--surface);
   padding: 20px;
+}
+
+.stats-grid .dashboard-stat-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.stats-grid .dashboard-stat-link:is(:hover, :focus-visible) {
+  background: var(--surface-2, var(--surface));
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 
 .stats-grid span {
@@ -893,7 +906,7 @@ textarea:focus {
     gap: 10px;
   }
 
-  .stats-grid article {
+  .stats-grid :is(article, .dashboard-stat-link) {
     padding: 16px;
   }
 
@@ -1892,7 +1905,8 @@ textarea { padding: 9px 11px; }
 .site-block-link { display: grid; gap: 3px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .site-block-link span { color: var(--muted); font-size: .86rem; }
 .site-block-link:hover, .site-block-link.active { background: var(--section); border-color: var(--blue); }
-.site-block-add, .site-block-actions, .site-block-details { margin-top: 16px; }
+.site-block-add, .site-block-details { margin-top: 16px; }
+.site-block-add { align-items: end; }
 .site-block-add > label { flex: 1 1 170px; min-width: 0; }
 .site-block-details .form-grid { margin-top: 12px; }
 .site-editor-card summary { cursor: pointer; font-weight: 650; }
@@ -1903,8 +1917,6 @@ textarea { padding: 9px 11px; }
 }
 
 .site-block-save, [data-block-image] label { margin-top: 12px; }
-.site-block-actions .site-block-delete { color: var(--danger); }
-.site-block-actions .site-block-delete:hover { background: var(--danger-soft); }
 [data-block-image] .media-picker-field-previews { margin-bottom: 8px; }
 .record-detail {
   display: grid;

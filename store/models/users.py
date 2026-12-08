@@ -149,7 +149,6 @@ class Employee(models.Model):
 
     @property
     def display_image_url(self):
-        if self.image:
-            return self.image.url
+        from ..uploads import available_image_file_url, stored_image_url
 
-        return self.image_url
+        return available_image_file_url(self.image) or stored_image_url(self.image_url)

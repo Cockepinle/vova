@@ -320,34 +320,17 @@
   });
   document.querySelectorAll("[data-block-image]").forEach(component => {
     const choose = component.querySelector("[data-block-choose]");
-    const clear = component.querySelector("[data-block-clear]");
     const picture = component.querySelector("[data-block-thumbnail]");
-    window.setManagementImageFallback(picture);
-    const url = component.querySelector("[data-block-image-url]");
     const replacement = component.querySelector('[name="replace-image"]');
-    const render = () => {
-      const value = url.value.trim();
-      picture.hidden = !value;
-      clear.hidden = !value;
-      if (value) picture.src = value;
-      else picture.removeAttribute("src");
-    };
-    const setImage = (value, id = "") => {
-      url.value = value;
-      url.dispatchEvent(new Event("input", {bubbles: true}));
-      replacement.value = id;
-    };
-    url.addEventListener("input", () => {
-      replacement.value = "";
-      render();
-    });
+    window.setManagementImageFallback(picture);
     choose.addEventListener("click", () => open(choose, {
       kind: "image", multiple: false,
-      onSelect: ([item]) => setImage(item?.url || "", item?.id || ""),
+      onSelect: ([item]) => {
+        if (!item) return;
+        replacement.value = item.id;
+        picture.src = item.url;
+        picture.hidden = false;
+      },
     }));
-    clear.addEventListener("click", () => {
-      setImage("");
-      choose.focus();
-    });
   });
 })();

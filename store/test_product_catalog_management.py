@@ -159,3 +159,17 @@ class ProductCatalogManagementTests(TestCase):
         restricted = get_user_model().objects.create_user("restricted-catalog-staff", is_staff=True)
         self.client.force_login(restricted)
         self.assertEqual(self.client.post(self.bulk_url, data).status_code, 403)
+
+    def test_load_more_fragment_respects_filters_and_sort_order(self):
+        for index in range(24):
+            Product.objects.create(category=self.child, name=f"Пакет новый {index:02}", price=index + 20,
+                                   status=Product.STATUS_PUBLISHED)
+        filters = {"q": "Пакет", "status": "published", "category": self.child.pk, "sort": "-price"}
+        seen = []
+        for number in (1, 2, 3):
+            response = self.client.get(self.catalog_url, {**filters, "page": number, "fragment": "1"})
+            self.assertContains(response, "Показать еще", count=int(number < 3))
+            self.assertContains(response, 'data-total="24"')
+            self.assertEqual(response.context["page"].number, number)
+            seen.extend(item.price for item in response.context["page"])
+        self.assertEqual(seen, list(range(43, 19, -1)))

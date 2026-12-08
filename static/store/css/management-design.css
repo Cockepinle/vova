@@ -63,7 +63,7 @@ body { background: var(--section); line-height: 1.48; }
 .mgmt-topbar p { font-weight: 500; letter-spacing: 0; }
 .mgmt-topbar h1 { font-size: clamp(22px, 3vw, 32px); font-weight: 650; letter-spacing: -.025em; }
 .mgmt-card h2, .settings-section h2, .card-header h2 { font-weight: 630; letter-spacing: -.012em; }
-.mgmt-card, .settings-section, .stats-grid article, .login-card {
+.mgmt-card, .settings-section, .stats-grid :is(article, .dashboard-stat-link), .login-card {
   border: 1px solid var(--cms-edge);
   border-radius: var(--radius-card);
   box-shadow: var(--cms-shadow);

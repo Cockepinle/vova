@@ -338,6 +338,7 @@ class PageContentAdmin(admin.ModelAdmin):
     list_display = ["page_name", "title", "is_visible", "updated_at"]
     list_filter = ["page", "is_visible"]
     list_editable = ["is_visible"]
+    exclude = ("draft_structure", "published_structure", "draft_design", "published_design")
 
     @admin.display(description="Страница")
     def page_name(self, obj):

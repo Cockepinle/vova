@@ -28,7 +28,7 @@
     <footer class="cart-panel-footer" {% if not cart_items %}hidden{% endif %}>
       <div class="cart-summary">
         <div class="cart-summary-meta">
-          <span>Количество <strong data-cart-summary-count>{{ cart_count|group_drawer_number }}</strong></span>
+          <span>Позиций <strong data-cart-summary-count>{{ cart_count|group_drawer_number }}</strong></span>
           <span data-cart-discount {% if cart_discount == "0.00" %}hidden{% endif %}>Экономия <strong>{{ cart_discount|group_drawer_number }} ₽</strong></span>
         </div>
         <div class="cart-total"><span>Итого</span><strong>{{ cart_total|group_drawer_number }} ₽</strong></div>
@@ -96,11 +96,9 @@
       Перед оформлением заказа отключите VPN/прокси, иначе уведомление о заказе может не прийти на почту.
     </p>
     <p class="checkout-message" role="status" hidden></p>
-    <a class="checkout-delivery-link" hidden target="_blank" rel="noopener noreferrer">Перейти к перевозчику</a>
-    <details class="checkout-delivery-data" hidden><summary>Данные для перевозчика</summary><pre></pre></details>
     <footer class="checkout-sticky-footer">
       <div class="checkout-order-total"><span>Итого к оплате</span><strong data-checkout-total>{{ cart_total }} ₽</strong></div>
-      <button class="checkout-submit" type="submit">Создать заказ</button>
+      <button class="checkout-submit" type="submit">Отправить заказ</button>
     </footer>
   </form>
 </aside>

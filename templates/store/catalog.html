@@ -7,21 +7,16 @@
     {% include "store/partials/theme.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include "store/partials/seo.html" %}
-    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=45">
-    <link rel="stylesheet" href="{% static 'store/css/catalog.css' %}?v=60">
-    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=60">
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=47">
+    <link rel="stylesheet" href="{% static 'store/css/catalog.css' %}?v=63">
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=62">
     <link rel="stylesheet" href="{% static 'store/css/product-cards.css' %}?v=6">
     <link rel="stylesheet" href="{% static 'store/css/store-selects.css' %}?v=1">
-    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=2">{% endif %}
+    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=4">{% endif %}
   </head>
   <body data-product-image-fallback="{% static 'store/images/no-photo.svg' %}">
     {% include "store/partials/header.html" %}
 
-    {% if builder_structure %}
-      <div class="builder-public-page">
-        {% include "store/partials/builder_blocks.html" with blocks=builder_structure %}
-      </div>
-    {% endif %}
 
     {% if detail_product %}
     <main class="product-layout">
@@ -31,7 +26,8 @@
     <main class="catalog-layout">
       <aside class="catalog-sidebar" aria-label="Категории каталога">
         <h2>Категории</h2>
-        <a class="{% if not active_category and not only_hits %}active{% endif %}" href="{% url 'catalog' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}">Все товары <span>›</span></a>
+        <a class="{% if all_categories %}active{% endif %}" href="{% url 'catalog_categories' %}"{% if all_categories %} aria-current="page"{% endif %}>Все категории <span>›</span></a>
+        <a class="{% if not all_categories and not active_category and not only_hits %}active{% endif %}" href="{% url 'catalog' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}">Все товары <span>›</span></a>
         <a class="{% if only_hits %}active{% endif %}" href="{% url 'catalog' %}?hits=1{% if search_query %}&q={{ search_query|urlencode }}{% endif %}">Хиты продаж <span>›</span></a>
         <nav class="catalog-category-tree" aria-label="Дерево категорий">
           {% for category in category_tree %}
@@ -41,6 +37,18 @@
       </aside>
 
       <section class="catalog-content">
+        <header class="catalog-page-header">
+          <h1 class="catalog-page-title" data-catalog-page-title>{% if all_categories %}Все категории{% else %}{{ seo.h1 }}{% endif %}</h1>
+          {% if not all_categories %}
+            <img class="catalog-category-image" data-catalog-category-image alt="" width="64" height="64"
+              {% if selected_category.display_image_url %}src="{{ selected_category.display_image_url }}"{% else %}hidden{% endif %}>
+          {% endif %}
+        </header>
+        {% if all_categories %}
+          <div class="catalog-mobile-filters"><button type="button" class="catalog-category-open" aria-expanded="false" aria-controls="catalog-mobile-category-tree">Дерево категорий</button></div>
+          {% include "store/partials/catalog_mobile_categories.html" %}
+          {% include "store/partials/catalog_category_grid.html" %}
+        {% else %}
         {% if current_page.hero_url or current_page.mobile_hero_media or current_page.hero_label or current_page.hero_button_text %}
           <div class="page-hero">
             {% if current_page.hero_label %}<p class="eyebrow">{{ current_page.hero_label }}</p>{% endif %}
@@ -105,14 +113,7 @@
           {% if catalog_filters %}<button type="button" class="catalog-filter-open" aria-controls="catalog-mobile-filter-panel">Фильтры{% if active_filter_count %}<span class="catalog-filter-count">{{ active_filter_count }}</span>{% endif %}</button>{% endif %}
           <button type="button" class="catalog-sort-open" aria-controls="catalog-mobile-sort-panel">Сортировка</button>
         </div>
-        <nav class="catalog-mobile-category-tree" id="catalog-mobile-category-tree" aria-label="Дерево категорий" aria-hidden="true">
-          <div class="catalog-mobile-category-header"><strong>Категории</strong><button type="button" class="catalog-category-close" aria-label="Закрыть категории">×</button></div>
-          <a class="catalog-mobile-all-link" href="{% url 'catalog' %}">Все товары</a>
-          <a class="catalog-mobile-all-link" href="{% url 'catalog' %}?hits=1">Хиты продаж</a>
-          {% for category in category_tree %}
-            {% include "store/partials/catalog_category_tree_node.html" with node=category tree_id="mobile" category_query_string=category_query_string only %}
-          {% endfor %}
-        </nav>
+        {% include "store/partials/catalog_mobile_categories.html" %}
         {% if active_filter_tags %}
           <div class="catalog-active-filters" aria-label="Активные фильтры">
             <span>Выбрано:</span>
@@ -184,9 +185,6 @@
 
         <div class="catalog-topline">
           <div>
-            <img class="catalog-category-image" data-catalog-category-image alt="" width="64" height="64"
-              {% if selected_category.display_image_url %}src="{{ selected_category.display_image_url }}"{% else %}hidden{% endif %}>
-            <h1{% if not selected_category %} class="catalog-title-sr-only"{% endif %}>{{ seo.h1 }}</h1>
             {% with subtitle=current_page.subtitle|without_demo_copy %}{% if subtitle and not search_query and not active_category %}<p>{{ subtitle }}</p>{% endif %}{% endwith %}
             {% if search_query %}<p>По запросу «{{ search_query }}»</p>{% endif %}
           </div>
@@ -217,12 +215,14 @@
         <div class="catalog-grid" aria-busy="false">
           {% include "store/partials/catalog_cards.html" %}
         </div>
+        {% endif %}
       </section>
     </main>
     {% endif %}
 
     {% include "store/partials/catalog_product_modal.html" %}
 
+    {% if not detail_product %}{% include "store/partials/content_block_slot.html" %}{% endif %}
     {% include "store/partials/footer.html" %}
     {% include "store/partials/cart_drawer.html" %}
     {% include "store/partials/user_drawers.html" %}
@@ -231,9 +231,9 @@
       window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};
       window.initialProductToOpen = "{{ open_product_id|escapejs }}";
     </script>
-    <script src="{% static 'store/js/cart.js' %}?v=47"></script>
+    <script src="{% static 'store/js/cart.js' %}?v=48"></script>
     <script src="{% static 'store/js/account.js' %}?v=10"></script>
-    <script src="{% static 'store/js/catalog.js' %}?v=61"></script>
+    <script src="{% static 'store/js/catalog.js' %}?v=64"></script>
     <script src="{% static 'store/js/favorites.js' %}?v=27"></script>
     {% include "store/partials/mobile_actions.html" %}
     <script src="{% static 'store/js/responsive.js' %}?v=49"></script>

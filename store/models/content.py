@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
-from ..uploads import local_media_missing
+from ..uploads import available_image_file_url
 
 
 class SiteSettings(models.Model):
@@ -47,15 +47,8 @@ class SiteSettings(models.Model):
 
     @property
     def logo_url(self):
-        file_field = self.logo_media.file if self.logo_media_id else self.logo_image
-        if not file_field or not file_field.name:
-            return ""
-        try:
-            if local_media_missing(file_field):
-                return ""
-            return file_field.url
-        except (OSError, ValueError):
-            return ""
+        media = self.logo_media.file if self.logo_media_id else None
+        return available_image_file_url(media) or available_image_file_url(self.logo_image)
 
 
     site_name = models.CharField("Название сайта", max_length=120, default="PakLine")
@@ -149,7 +142,12 @@ class PageContent(models.Model):
 
     @property
     def hero_url(self):
-        return self.hero_media.file.url if self.hero_media_id else (self.hero_image.url if self.hero_image else "")
+        media = self.hero_media.file if self.hero_media_id else None
+        return available_image_file_url(media) or available_image_file_url(self.hero_image)
+
+    @property
+    def mobile_hero_url(self):
+        return available_image_file_url(self.mobile_hero_media.file) if self.mobile_hero_media_id else ""
 
     @property
     def hero_alt(self):
@@ -204,6 +202,11 @@ class PageContent(models.Model):
         verbose_name = "Текст страницы"
         verbose_name_plural = "Тексты страниц"
         ordering = ["sort_order", "page"]
+
+    def working_blocks(self):
+        if self.pk and (self.draft_structure or self.draft_design or self.builder_revisions.exists()):
+            return self.draft_structure, self.draft_design
+        return self.published_structure, self.published_design
 
     def descendant_ids(self):
         children = {}

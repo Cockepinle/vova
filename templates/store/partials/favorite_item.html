@@ -16,7 +16,7 @@
       <input class="quantity-input" type="number" min="{{ product.min_quantity|default:1 }}" step="{{ product.quantity_step|default:1 }}" value="{{ product.min_quantity|default:1 }}" aria-label="Количество товара" {% if not product.can_purchase %}disabled{% endif %}>
       <button class="quantity-plus" type="button" aria-label="Увеличить количество" {% if not product.can_purchase %}disabled{% endif %}>+</button>
     </div>
-    <button class="favorite-add-cart" type="button" {% if not product.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if product.can_purchase %}В корзину{% else %}Нет в наличии{% endif %}</button>
-    <button class="favorite-remove-cart" type="button" hidden>Убрать из корзины</button>
+    <div class="card-cart-actions"><button class="favorite-add-cart" type="button" {% if not product.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if product.can_purchase %}В корзину{% else %}Нет в наличии{% endif %}</button>
+    {% include "store/partials/card_cart_remove.html" with favorite=True %}</div>
   </div>
 </article>

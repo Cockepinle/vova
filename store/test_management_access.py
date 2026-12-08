@@ -1,3 +1,4 @@
+import re
 from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
@@ -43,6 +44,87 @@ class ManagementSectionAccessTests(TestCase):
             reverse("management_users"),
         )
         return User.objects.get(username="quote-operator")
+
+    def test_orders_sidebar_group_follows_section_permissions(self):
+        routes = {section: reverse(f"management_{section}") for section in ("orders", "requests")}
+        scenarios = {
+            "admin": routes.keys(),
+            "both": routes.keys(),
+            "orders-only": ("orders",),
+            "requests-only": ("requests",),
+            "neither": (),
+        }
+        for scenario, allowed in scenarios.items():
+            with self.subTest(scenario=scenario):
+                account = self.admin
+                if scenario != "admin":
+                    account = User.objects.create_user(scenario, is_staff=True)
+                    account.user_permissions.add(*Permission.objects.filter(
+                        content_type__app_label="store",
+                        codename__in=[SECTION_PERMISSIONS[section].split(".")[1] for section in allowed],
+                    ))
+                self.client.force_login(account)
+                response = self.client.get(reverse("management_dashboard"))
+                sidebar = response.content.decode().split('id="management-navigation"', 1)[1].split("</nav>", 1)[0]
+                group = re.search(
+                    r'<details\b[^>]*>\s*<summary aria-label="Управление заказами".*?</details>',
+                    sidebar,
+                    re.DOTALL,
+                )
+                if allowed:
+                    self.assertIsNotNone(group)
+                    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', group[0])
+                    self.assertEqual(links, [routes[section] for section in allowed])
+                else:
+                    self.assertIsNone(group)
+                for section, url in routes.items():
+                    self.assertEqual(sidebar.count(f'href="{url}"'), int(section in allowed))
+                    page = self.client.get(url)
+                    self.assertEqual(page.status_code, 200 if section in allowed else 403)
+                    if section in allowed:
+                        label = {"orders": "Заказы", "requests": "Запросы на КП"}[section]
+                        self.assertContains(page, f'href="{url}" title="{label}" aria-current="page"')
+
+    def test_dashboard_tiles_link_to_matching_lists_and_respect_permissions(self):
+        published = Product.objects.create(name="Published product", category=self.category, price=10,
+                                           status=Product.STATUS_PUBLISHED)
+        Product.objects.create(name="Unavailable product", category=self.category, price=10,
+                               status=Product.STATUS_HIDDEN)
+        processing = Order.objects.create(user=self.customer, status=Order.STATUS_PROCESSING)
+        Order.objects.create(user=self.customer, status=Order.STATUS_CHECKOUT_STARTED)
+        Order.objects.create(user=self.customer, status=Order.STATUS_PAID)
+        self.client.force_login(self.admin)
+        dashboard_url = reverse("management_dashboard")
+        dashboard = self.client.get(dashboard_url)
+        for section in ("products", "categories", "orders", "employees", "requests", "fields"):
+            url = reverse(f"management_{section}")
+            self.assertContains(dashboard, f'class="dashboard-stat-link" href="{url}"')
+            self.assertEqual(self.client.get(url).status_code, 200)
+        for section, status, item in (
+            ("products", Product.STATUS_PUBLISHED, published),
+            ("products", Product.STATUS_DRAFT, self.product),
+            ("orders", Order.STATUS_NEW, self.order),
+            ("orders", Order.STATUS_PROCESSING, processing),
+        ):
+            with self.subTest(section=section, status=status):
+                url = f'{reverse(f"management_{section}")}?status={status}'
+                self.assertContains(dashboard, f'class="dashboard-stat-link" href="{url}"')
+                result = self.client.get(url)
+                self.assertEqual(result.context["status"], status)
+                self.assertEqual(list(result.context["page"]), [item])
+        self.assertEqual(dashboard.context["stats"]["new_orders"], 1)
+        self.assertEqual(dashboard.context["stats"]["processing_orders"], 1)
+        self.assertContains(dashboard, "<article><span>Выручка</span>")
+
+        operator = User.objects.create_user("orders-tiles-operator", is_staff=True)
+        operator.user_permissions.add(Permission.objects.get(codename=SECTION_PERMISSIONS["orders"].split(".")[1]))
+        self.client.force_login(operator)
+        dashboard = self.client.get(dashboard_url)
+        self.assertContains(dashboard, 'class="dashboard-stat-link"', count=3)
+        for section in ("products", "categories", "employees", "requests", "fields"):
+            url = reverse(f"management_{section}")
+            self.assertNotContains(dashboard, f'class="dashboard-stat-link" href="{url}')
+            self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_staff_lifecycle_and_scoped_access(self):
         self.assertEqual(self.login(self.client, self.admin.username).status_code, 302)

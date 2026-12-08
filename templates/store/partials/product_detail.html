@@ -27,15 +27,22 @@
       {% endif %}
     </div>
     <div class="product-detail-purchase">
-      <h1>{{ detail_product.h1|default:detail_product.name }}</h1>
-      {% if detail_product.h1 and detail_product.h1 != detail_product.name %}<p class="product-detail-category">{{ detail_product.name }}</p>{% endif %}
+      <h1>{{ detail_product.name }}</h1>
       <p class="product-sku" data-detail-sku>Артикул: {{ detail_product.sku|default:"—" }}</p>
-      <p class="product-availability" data-detail-availability>{{ detail_product.get_availability_display }}</p>
-      {% if detail_product.availability == "in_stock" and detail_data.stock_quantity %}
-        <p class="product-detail-category" data-detail-stock>В наличии: {{ detail_data.stock_quantity }} {{ detail_product.unit }}</p>
-      {% endif %}
+      <p class="product-availability" data-detail-availability>
+        {% if detail_product.availability == "in_stock" and detail_data.stock_quantity %}
+          В наличии: {{ detail_data.stock_quantity }} {{ detail_product.unit }}
+        {% else %}
+          {{ detail_product.get_availability_display }}
+        {% endif %}
+      </p>
       <p class="price product-detail-price" data-detail-price>{{ detail_data.price }} ₽ <span>/ {{ detail_product.unit }}</span></p>
-      {% include "store/partials/product_variant_picker.html" with selectors=detail_variant_selectors only %}
+      {% if detail_variant_selectors %}
+        <section class="product-detail-variants" aria-labelledby="product-variants-title">
+          <h2 id="product-variants-title">Модификации</h2>
+          {% include "store/partials/product_variant_picker.html" with selectors=detail_variant_selectors only %}
+        </section>
+      {% endif %}
       <div class="detail-buy-actions">
         <div class="quantity-control" role="group" aria-label="Количество">
           <button class="quantity-minus" type="button" aria-label="Уменьшить количество" {% if not detail_can_purchase %}disabled{% endif %}>−</button>
@@ -43,8 +50,9 @@
                  {% if not detail_can_purchase %}disabled{% endif %} aria-label="Количество товара" aria-describedby="detail-quantity-rules">
           <button class="quantity-plus" type="button" aria-label="Увеличить количество" {% if not detail_can_purchase %}disabled{% endif %}>+</button>
         </div>
-        <button class="primary-button product-detail-add" type="button" data-add-detail-product="{{ detail_product.pk }}"
+        <div class="card-cart-actions"{% if detail_is_hidden %} data-cart-preview{% endif %}><button class="primary-button product-detail-add" type="button" data-add-detail-product="{{ detail_product.pk }}"
                 {% if not detail_can_purchase %}data-purchase-disabled disabled{% endif %}>{% if detail_is_hidden %}Предпросмотр{% elif not detail_can_purchase %}Нет в наличии{% elif detail_cart_quantity %}В корзине{% else %}В корзину{% endif %}</button>
+        {% if not detail_is_hidden %}{% include "store/partials/card_cart_remove.html" with quantity=detail_cart_quantity %}{% endif %}</div>
       </div>
       <small id="detail-quantity-rules">Минимум {{ detail_data.min_quantity }} {{ detail_product.unit }} · кратность {{ detail_data.quantity_step }} {{ detail_product.unit }}</small>
       {% if detail_product.description.strip %}
@@ -103,7 +111,8 @@
             <h3><a href="{{ item.url }}">{{ item.name }}</a></h3>
             <p class="price">{{ item.price }} ₽ <span>/ {{ item.unit }}</span></p>
             {% if item.can_purchase and item.min_quantity > 1 %}<small class="product-detail-minimum">Минимум {{ item.min_quantity }} {{ item.unit }}</small>{% endif %}
-            <button class="primary-button" type="button" data-add-detail-product="{{ item.id }}" data-detail-min="{{ item.min_quantity }}" data-detail-step="{{ item.quantity_step }}" {% if not item.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if not item.can_purchase %}Нет в наличии{% elif item.id in cart_quantities %}В корзине{% else %}В корзину{% endif %}</button>
+            <div class="card-cart-actions"><button class="primary-button" type="button" data-add-detail-product="{{ item.id }}" data-detail-min="{{ item.min_quantity }}" data-detail-step="{{ item.quantity_step }}" {% if not item.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if not item.can_purchase %}Нет в наличии{% elif item.id in cart_quantities %}В корзине{% else %}В корзину{% endif %}</button>
+            {% if item.id in cart_quantities %}{% include "store/partials/card_cart_remove.html" with product_id=item.id quantity=True %}{% else %}{% include "store/partials/card_cart_remove.html" with product_id=item.id %}{% endif %}</div>
           </article>
         {% endfor %}
       </div>

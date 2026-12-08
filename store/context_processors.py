@@ -1,4 +1,5 @@
-from .access import SECTION_PERMISSIONS, has_section_access
+from .access import SECTION_PERMISSIONS, can_preview_builder, has_section_access, preview_page_blocks
+from .services.home_content import home_sections
 from .models import Category, PageContent, SiteSettings
 from .seo import metadata
 
@@ -55,20 +56,23 @@ def site_content(request):
     current_page = pages.get(key)
     builder_structure = []
     builder_design = {}
-    preview_builder = (
-        request.GET.get("preview_builder") == "1"
-        and has_section_access(request.user, "pages")
-    )
+    preview_builder = can_preview_builder(request)
     if preview_builder and current_page and not current_page.pk:
         current_page = PageContent.objects.filter(page=key, is_custom=False).first() or current_page
     if current_page:
-        builder_structure = current_page.draft_structure if preview_builder else current_page.published_structure
-        builder_design = current_page.draft_design if preview_builder else current_page.published_design
+        builder_structure, builder_design = (preview_page_blocks(request, current_page) if preview_builder
+                                             else (current_page.published_structure, current_page.published_design))
+    sections = home_sections(builder_design) if key == "home" else {}
     return {
+        "home_categories": sections.get("home-categories"),
+        "home_popular": sections.get("home-popular"),
+        "home_advantages": sections.get("home-advantages"),
+        "home_hero_link": sections.get("home-hero-link"),
+        "home_footer_banner": sections.get("home-footer-banner"),
+        "home_advantage_items": [node for name, node in sections.items() if name.startswith("home-advantage-")],
         "seo": metadata(request, settings, pages),
         "current_page": current_page,
         "builder_structure": builder_structure if isinstance(builder_structure, list) else [],
-        "builder_design": builder_design if isinstance(builder_design, dict) else {},
         "header_links": [link for link in links if link.location == "header"],
         "footer_links": [link for link in links if link.location == "footer"],
         "social_links": [link for link in links if link.location == "social"],

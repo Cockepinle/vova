@@ -71,7 +71,7 @@ function initializeCategoryTree() {
         branch.disabled = Boolean(term);
       }
       row.nextElementSibling.hidden = row.hidden ||
-        row.querySelector("[data-category-products]").getAttribute("aria-expanded") !== "true";
+        row.querySelector("[data-category-products]")?.getAttribute("aria-expanded") !== "true";
     }
     document.querySelector("[data-category-no-results]").hidden = !term || matches.size > 0;
     updateSelection();
@@ -112,6 +112,7 @@ function initializeCategoryTree() {
       refreshTree();
     };
     const count = row.querySelector("[data-category-products]");
+    if (!count) continue;
     count.onclick = () => {
       const opening = count.getAttribute("aria-expanded") !== "true";
       count.setAttribute("aria-expanded", String(opening));
@@ -145,7 +146,6 @@ function initializeCategoryTree() {
   }
   function initialize(cell, url, id) {
     cell.append(template.content.cloneNode(true));
-    window.enhanceStoreSelects?.(cell);
     const panel = cell.firstElementChild;
     const search = panel.querySelector("[data-member-search]");
     const add = panel.querySelector("[data-member-add]");
@@ -154,6 +154,7 @@ function initializeCategoryTree() {
     let linkedView = {query: "", page: 1};
     const destination = panel.querySelector("[data-member-destination]");
     destination.querySelector(`option[value="${id}"]`)?.remove();
+    window.enhanceStoreSelects?.(cell);
     const status = panel.querySelector("[data-member-status]");
     const body = panel.querySelector("[data-member-rows]");
     const previous = panel.querySelector("[data-member-prev]");
@@ -198,7 +199,7 @@ function initializeCategoryTree() {
         image.alt = "";
         image.loading = "lazy";
         image.src = product.image || document.body.dataset.missingImage;
-        window.setManagementImageFallback(image);
+        window.setManagementImageFallback?.(image);
         name.append(image, product.name);
         if (!linked) {
           const source = document.createElement("small");
@@ -265,7 +266,7 @@ function initializeCategoryTree() {
       const moves = [...changes.values()].map(move => ({...move, destination: move.destination || destination.value}));
       if (moves.some(move => !move.destination)) {
         status.textContent = "Выберите категорию назначения для снятых товаров.";
-        destination.focus();
+        (destination.closest("label")?.querySelector(".cms-select-trigger") || destination).focus();
         return;
       }
       clearTimeout(timer);
@@ -273,7 +274,7 @@ function initializeCategoryTree() {
       panel.inert = true;
       status.textContent = "Сохранение привязок…";
       try {
-        const body = new URLSearchParams({csrfmiddlewaretoken: panel.closest("form").elements.csrfmiddlewaretoken.value,
+        const body = new URLSearchParams({csrfmiddlewaretoken: bulk.elements.namedItem("csrfmiddlewaretoken").value,
           moves: JSON.stringify(moves)});
         const response = await fetch(url, {method: "POST", body});
         if (response.redirected) throw new Error("Войдите в панель управления повторно.");

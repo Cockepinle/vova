@@ -115,22 +115,10 @@ class Category(models.Model):
 
     @property
     def display_image_url(self):
-        from ..uploads import local_media_missing
+        from ..uploads import available_image_file_url, stored_image_url
 
-        if self.image_media_id:
-            try:
-                if self.image_media.file and not local_media_missing(self.image_media.file):
-                    return self.image_media.file.url
-            except (OSError, ValueError):
-                pass
-        if self.image:
-            try:
-                if not local_media_missing(self.image):
-                    return self.image.url
-            except (OSError, ValueError):
-                pass
-
-        return self.image_url
+        media = self.image_media.file if self.image_media_id else None
+        return available_image_file_url(media) or available_image_file_url(self.image) or stored_image_url(self.image_url)
 
 class VariantGroup(models.Model):
     name = models.CharField("Название группы", max_length=220, unique=True)
@@ -319,13 +307,12 @@ class Product(models.Model):
 
     @property
     def display_image_url(self):
+        from ..uploads import available_image_file_url, stored_image_url
+
         for image in self.images.all():
             if image.is_primary and (not image.media_id or image.media.is_image) and image.display_url:
                 return image.display_url
-        if self.image:
-            return self.image.url
-
-        return self.image_url
+        return available_image_file_url(self.image) or stored_image_url(self.image_url)
 
 def calculate_volume_m3(length_mm, width_mm, height_mm):
     dimensions = (length_mm, width_mm, height_mm)
@@ -386,12 +373,10 @@ class ProductImage(models.Model):
 
     @property
     def display_url(self):
-        if self.media_id and self.media.file:
-            return self.media.file.url
-        if self.image:
-            return self.image.url
+        from ..uploads import available_image_file_url, stored_image_url
 
-        return self.image_url
+        media = self.media.file if self.media_id else None
+        return available_image_file_url(media) or available_image_file_url(self.image) or stored_image_url(self.image_url)
 
 class AttributeDefinition(models.Model):
     TYPE_TEXT = "text"

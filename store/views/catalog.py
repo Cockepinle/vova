@@ -4,10 +4,10 @@ from django.http import Http404
 from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 
-from .common import ADVANTAGES, Category, Employee, JsonResponse, PageContent, Product, Promotion, SiteSettings, apply_common_context, category_filter_context, get_home_stats
+from .common import Category, Employee, JsonResponse, PageContent, Product, Promotion, SiteSettings, apply_common_context, category_filter_context, get_home_stats
 from .common import customer_prices, format_price, get_object_or_404, get_store_categories, get_store_products, get_store_products_queryset, product_image_url, product_search, render, require_GET, reverse, safe_site_setting, safe_site_settings, serialize_product
 from .common import settings, sort_products
-from ..access import has_section_access
+from ..access import can_preview_builder, has_section_access, preview_page_blocks
 from ..pricing import resolve_product_price
 from ..services.accounts import get_favorite_ids
 from ..services.cart import get_cart_context
@@ -38,13 +38,48 @@ def document_page(request, slug):
         return render_document(request, slug)
     if slug not in LEGAL_KEYS:
         raise Http404
-    page = get_object_or_404(PageContent, page=slug, is_custom=False, is_visible=True)
-    return render_document(request, slug, page)
+    draft = can_preview_builder(request)
+    pages = PageContent.objects.all() if draft else PageContent.objects.filter(is_visible=True)
+    page = get_object_or_404(pages, page=slug, is_custom=False)
+    return render_document(request, slug, page, builder_preview=draft)
+
+
+def navigation_categories(categories):
+    excluded = set()
+    visible = []
+    for category in categories:
+        if (category["parent_id"] in excluded
+                or category["name"].strip().casefold() in {"архив", "archive"}
+                or category["slug"].casefold() in {"архив", "arhiv", "archive"}):
+            excluded.add(category["id"])
+        else:
+            visible.append(category)
+    return visible
+
+
+def catalog_category_tree(categories, selected=None):
+    nodes = {
+        category["id"]: {**category, "children": [],
+                         "is_active": bool(selected and category["id"] == str(selected.pk)),
+                         "is_expanded": False}
+        for category in categories
+    }
+    roots = []
+    for node in nodes.values():
+        parent = nodes.get(node["parent_id"])
+        (parent["children"] if parent else roots).append(node)
+    ancestor = selected
+    while ancestor:
+        node = nodes.get(str(ancestor.pk))
+        if node:
+            node["is_expanded"] = True
+        ancestor = ancestor.parent
+    return roots
 
 
 def home(request):
     settings = safe_site_settings()
-    categories = get_store_categories()
+    categories = navigation_categories(get_store_categories())
     hit_products = [serialize_product(product, request) for product in get_store_products().filter(is_hit=True)[:3]]
 
     if not hit_products:
@@ -53,9 +88,8 @@ def home(request):
     context = {
         "categories": categories,
         "hit_products": hit_products,
+        "quick_categories": [item for item in categories if item["parent_id"] is None],
         "stats": get_home_stats(settings),
-        "advantages": ADVANTAGES,
-        "show_footer_cta": True,
     }
     apply_common_context(request, context)
 
@@ -86,9 +120,9 @@ def custom_page(request, slug):
     apply_common_context(request, context)
     context["current_page"] = page
     if preview:
-        draft = request.GET.get("preview_builder") == "1"
-        context["builder_structure"] = page.draft_structure if draft else page.published_structure
-        context["builder_design"] = page.draft_design if draft else page.published_design
+        context["builder_structure"] = (
+            preview_page_blocks(request, page)[0] if can_preview_builder(request) else page.published_structure
+        )
     from ..seo import metadata
     context["seo"] = metadata(request, SiteSettings.get_solo(), {"custom_page": page})
     return render(request, "store/custom_page.html", context)
@@ -120,7 +154,17 @@ def catalog_back_url(request, category):
 
 
 @never_cache
-def catalog(request, slug=None):
+def catalog(request, slug=None, categories_only=False):
+    if categories_only:
+        categories = navigation_categories(get_store_categories())
+        context = {
+            "categories": categories,
+            "category_tree": catalog_category_tree(categories),
+            "all_categories": True,
+        }
+        apply_common_context(request, context)
+        return render(request, "store/catalog.html", context)
+
     search_query = " ".join(request.GET.get("q", "").split())
     requested_category = request.GET.get("category")
     search_in_category = request.GET.get("scope") == "category"
@@ -134,7 +178,7 @@ def catalog(request, slug=None):
     selected_sort = request.GET.get("sort", "default")
     settings = safe_site_settings()
     products = get_store_products()
-    categories = get_store_categories()
+    categories = navigation_categories(get_store_categories())
 
     detail_product = None
     detail_is_hidden = False
@@ -213,37 +257,15 @@ def catalog(request, slug=None):
     else:
         page_title = safe_site_setting(settings, "catalog_title")
 
-    category_nodes = {
-        category["id"]: {
-            **category,
-            "children": [],
-            "is_active": bool(selected and category["id"] == str(selected.pk)),
-            "is_expanded": False,
-        }
-        for category in categories
-    }
-    category_roots = []
-    for category in categories:
-        node = category_nodes[category["id"]]
-        parent_id = category["parent_id"]
-        if parent_id and parent_id in category_nodes:
-            category_nodes[parent_id]["children"].append(node)
-        else:
-            category_roots.append(node)
-
+    category_roots = catalog_category_tree(categories, selected)
     category_tiles = [
-        category
-        for category in categories
+        category for category in categories
         if category["parent_id"] == (str(selected.pk) if selected else None)
     ] if not active_category or selected else []
-    ancestor = selected
-    while ancestor:
-        category_nodes[str(ancestor.pk)]["is_expanded"] = True
-        ancestor = ancestor.parent
 
     content_page = PageContent.objects.filter(page="catalog", is_visible=True).first()
     if detail_product:
-        page = detail_product.h1 or detail_product.name
+        page = detail_product.name
     elif search_query:
         page = page_title
     elif selected:

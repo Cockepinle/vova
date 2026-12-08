@@ -1,4 +1,5 @@
 import os
+from email.utils import formataddr, parseaddr
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlparse
 from django.core.exceptions import ImproperlyConfigured
@@ -19,6 +20,11 @@ if not os.environ.get("VERCEL") and not os.environ.get("DJANGO_SKIP_DOTENV") and
 
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL", "")
+LEGACY_CLOUDINARY_CLOUD_NAME = os.environ.get("LEGACY_CLOUDINARY_CLOUD_NAME", "").strip()
+if LEGACY_CLOUDINARY_CLOUD_NAME and not all(
+    char.isascii() and (char.isalnum() or char in "-_") for char in LEGACY_CLOUDINARY_CLOUD_NAME
+):
+    raise ImproperlyConfigured("Invalid LEGACY_CLOUDINARY_CLOUD_NAME.")
 DEBUG = not IS_VERCEL and os.environ.get("DEBUG", "0") == "1"
 database_url = os.environ.get("DATABASE_URL", "")
 SECRET_KEY = os.environ.get("SECRET_KEY")
@@ -144,7 +150,7 @@ PERSISTENT_MEDIA_VOLUME = bool(os.environ.get("MEDIA_ROOT")) and not MEDIA_ROOT.
 CMS_UPLOAD_MAX_BYTES = 4 * 1024 * 1024
 
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": {"BACKEND": "store.uploads.LegacyMediaFileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 if CLOUDINARY_URL:
@@ -157,7 +163,7 @@ if CLOUDINARY_URL:
 
     # Both the storage backend and the SDK use credentials from the same URL.
     CLOUDINARY_STORAGE = {
-        "PREFIX": "media/",
+        "PREFIX": "media/current/" if LEGACY_CLOUDINARY_CLOUD_NAME and cloudinary_url.hostname != LEGACY_CLOUDINARY_CLOUD_NAME else "media/",
         "CLOUD_NAME": cloudinary_url.hostname,
         "API_KEY": unquote(cloudinary_url.username),
         "API_SECRET": unquote(cloudinary_url.password),
@@ -179,8 +185,11 @@ ADMIN_LOGIN_LOCKOUT_SECONDS = int(os.environ.get("ADMIN_LOGIN_LOCKOUT_SECONDS", 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PakLine <no-reply@pakline.ru>")
-SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
+EMAIL_COMPANY_NAME = 'ООО "579"'
+_default_from_address = parseaddr(os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@pakline.ru"))[1]
+_server_email_address = parseaddr(os.environ.get("SERVER_EMAIL", _default_from_address))[1]
+DEFAULT_FROM_EMAIL = formataddr((EMAIL_COMPANY_NAME, _default_from_address))
+SERVER_EMAIL = formataddr((EMAIL_COMPANY_NAME, _server_email_address))
 MANAGER_EMAIL = os.environ.get("MANAGER_EMAIL", os.environ.get("EMAIL_HOST_USER", ""))
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or "587")

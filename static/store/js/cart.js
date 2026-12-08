@@ -20,18 +20,29 @@ let cartRefreshRequest = null;
 let cartLastSync = Date.now();
 let cartSnapshot = null;
 let storeFeedbackTimer;
+let checkoutSubmitting = false;
+let checkoutRevision = 0;
+let checkoutDraftQueue = Promise.resolve();
 
-function notifyStore(message, error = false) {
+function notifyStore(message, error = false, link = "") {
   const feedback = document.querySelector("[data-store-feedback]");
   if (!feedback) return;
   clearTimeout(storeFeedbackTimer);
   feedback.dataset.error = String(error);
   feedback.replaceChildren(message);
+  if (link) {
+    const delivery = document.createElement("a");
+    delivery.href = link;
+    delivery.target = "_blank";
+    delivery.rel = "noopener";
+    delivery.textContent = "Информация о доставке";
+    feedback.append(" ", delivery);
+  }
   feedback.classList.add("is-visible");
   storeFeedbackTimer = setTimeout(() => {
     feedback.classList.remove("is-visible");
     feedback.replaceChildren();
-  }, error ? 5500 : 3500);
+  }, link ? 10000 : error ? 5500 : 3500);
 }
 
 function setStoreButtonPending(button) {
@@ -144,15 +155,21 @@ function closeCartDrawer() {
 
 window.closeCartDrawer = closeCartDrawer;
 
-async function saveCheckoutDraft() {
-  if (!checkoutDrawer) return;
+function saveCheckoutDraft() {
+  if (!checkoutDrawer || checkoutSubmitting) return;
   const form = checkoutDrawer.querySelector(".checkout-panel");
   storeCheckoutFormDraft(form);
   if (!window.isAuthenticated) return;
+  const revision = ++checkoutRevision;
+  checkoutDraftQueue = checkoutDraftQueue.then(() => syncCheckoutDraft(form, revision));
+}
+
+async function syncCheckoutDraft(form, revision) {
+  if (revision !== checkoutRevision || checkoutSubmitting) return;
   const method = form?.querySelector('input[name="payment_method"]:checked')?.value || "invoice";
   const deliveryMethod = form?.querySelector('input[name="delivery_method"]:checked')?.value || "pickup";
   const deliveryAddress = form?.querySelector('[name="delivery_address"]')?.value || "";
-  const storedId = sessionStorage.getItem("paklineCheckoutOrderId") || form?.querySelector('[name="checkout_order_id"]')?.value || "";
+  const storedId = form.elements.checkout_order_id.value;
   const csrfToken = form?.querySelector('[name="csrfmiddlewaretoken"]')?.value || "";
   let response;
   let payload;
@@ -166,10 +183,12 @@ async function saveCheckoutDraft() {
   } catch (error) {
     payload = {error: "Не удалось связаться с сервером. Введённые данные сохранены; проверьте соединение и повторите попытку."};
   }
+  if (revision !== checkoutRevision || checkoutSubmitting) return;
   if (response?.ok && payload.checkout_order_id) {
-    sessionStorage.setItem("paklineCheckoutOrderId", String(payload.checkout_order_id));
-    const input = form?.querySelector('[name="checkout_order_id"]');
-    if (input) input.value = String(payload.checkout_order_id);
+    form.elements.checkout_order_id.value = String(payload.checkout_order_id);
+    try {
+      sessionStorage.setItem("paklineCheckoutOrderId", form.elements.checkout_order_id.value);
+    } catch {}
   } else if (checkoutDrawer.classList.contains("is-open")) {
     const message = form?.querySelector(".checkout-message");
     if (message) {
@@ -214,7 +233,7 @@ function restoreCheckoutFormDraft(form) {
 }
 
 function openCheckoutDrawer(paymentMethod = "") {
-  if (!checkoutDrawer) {
+  if (!checkoutDrawer || checkoutSubmitting) {
     return;
   }
 
@@ -227,8 +246,6 @@ function openCheckoutDrawer(paymentMethod = "") {
     message.textContent = "";
     message.classList.remove("is-error");
   }
-  checkoutDrawer.querySelector(".checkout-delivery-link").hidden = true;
-  checkoutDrawer.querySelector(".checkout-delivery-data").hidden = true;
 
   if (submitButton) {
     submitButton.disabled = false;
@@ -241,8 +258,10 @@ function openCheckoutDrawer(paymentMethod = "") {
       const option = checkoutForm.querySelector(`input[name="payment_method"][value="${paymentMethod}"]`);
       if (option) option.checked = true;
     }
-    const storedId = sessionStorage.getItem("paklineCheckoutOrderId");
-    if (storedId) checkoutForm.querySelector('[name="checkout_order_id"]').value = storedId;
+    try {
+      const storedId = sessionStorage.getItem("paklineCheckoutOrderId");
+      if (storedId) checkoutForm.elements.checkout_order_id.value = storedId;
+    } catch {}
   }
 
   checkoutDrawer.classList.add("is-open");
@@ -293,10 +312,15 @@ function syncProductCards(cart) {
     const input = card.querySelector(".quantity-input");
     const button = card.querySelector(".add-to-cart");
     card.classList.toggle("is-in-cart", quantity > 0);
-    if (input && !input.disabled && quantity) input.value = String(quantity);
+    if (input && !input.disabled) input.value = String(quantity || input.min || 1);
     if (button && !button.hasAttribute("data-purchase-disabled") && (!button.disabled || button.hasAttribute("aria-busy"))) {
       button.textContent = quantity ? "В корзине" : "В корзину";
     }
+  });
+
+  document.querySelectorAll("[data-card-remove]").forEach(button => {
+    const productId = button.dataset.cardRemove || button.closest("[data-product-id]")?.dataset.productId;
+    button.hidden = !quantities[productId] || button.closest("[data-cart-preview]") !== null;
   });
 
   document.querySelectorAll("[data-add-detail-product]:not([data-purchase-disabled])").forEach(button => {
@@ -305,7 +329,7 @@ function syncProductCards(cart) {
     if (quantity === (previous[productId] || 0)) return;
     button.textContent = quantity ? "В корзине" : "В корзину";
     const input = button.closest(".product-detail-purchase")?.querySelector(".quantity-input");
-    if (input && quantity) input.value = String(quantity);
+    if (input && !input.disabled) input.value = String(quantity || input.min || 1);
   });
 }
 
@@ -475,6 +499,12 @@ function removeSelectedCartItems(button) {
 }
 
 document.addEventListener("click", (event) => {
+  const removeCardProduct = event.target.closest("[data-card-remove]");
+  if (removeCardProduct) {
+    const productId = removeCardProduct.dataset.cardRemove || removeCardProduct.closest("[data-product-id]")?.dataset.productId;
+    if (productId) updateProductInCart(productId, 0, removeCardProduct);
+    return;
+  }
   const cartTrigger = event.target.closest(".js-cart-open");
   if (cartTrigger) {
     if (drawer.classList.contains("is-open") && cartTrigger.closest(".mobile-actions")) closeCartDrawer();
@@ -578,9 +608,9 @@ document.addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = checkoutForm.querySelector(".checkout-message");
   const submitButton = checkoutForm.querySelector(".checkout-submit");
-  const deliveryLink = checkoutForm.querySelector(".checkout-delivery-link");
-  const deliveryData = checkoutForm.querySelector(".checkout-delivery-data");
-  if (submitButton?.disabled) return;
+  if (checkoutSubmitting || submitButton?.disabled) return;
+  checkoutSubmitting = true;
+  checkoutRevision++;
 
   if (submitButton) {
     submitButton.disabled = true;
@@ -590,6 +620,7 @@ document.addEventListener("submit", async (event) => {
   let response;
   let payload;
   try {
+    await checkoutDraftQueue;
     response = await fetch("/cart/checkout/", {
       method: "POST",
       headers: {
@@ -603,13 +634,8 @@ document.addEventListener("submit", async (event) => {
   } catch (error) {
     payload = {error: "Не удалось связаться с сервером. Введённые данные сохранены; проверьте соединение и повторите попытку."};
   }
-  const requestSucceeded = Boolean(response?.ok);
-
-  if (!requestSucceeded && payload.auth_required && typeof window.openAccountDrawer === "function") {
-    sessionStorage.setItem("paklinePendingCheckout", "1");
-    closeCheckoutDrawer();
-    window.openAccountDrawer(payload.error);
-  }
+  checkoutSubmitting = false;
+  const requestSucceeded = Boolean(response?.ok && payload.ok === true && payload.cart);
 
   if (message) {
     message.hidden = false;
@@ -618,23 +644,20 @@ document.addEventListener("submit", async (event) => {
   }
 
   if (requestSucceeded) {
-    if (deliveryLink) {
-      deliveryLink.hidden = !payload.delivery_url;
-      if (payload.delivery_url) deliveryLink.href = payload.delivery_url;
-    }
-    if (deliveryData) {
-      const requestData = payload.delivery_data?.request;
-      deliveryData.hidden = !requestData;
-      deliveryData.querySelector("pre").textContent = requestData ? JSON.stringify(requestData, null, 2) : "";
-    }
     applyCartMutation(payload.cart, {saveDraft: false});
-    sessionStorage.removeItem("paklineCheckoutOrderId");
-    sessionStorage.removeItem("paklineCheckoutFormDraft");
+    try {
+      sessionStorage.removeItem("paklineCheckoutOrderId");
+      sessionStorage.removeItem("paklineCheckoutFormDraft");
+    } catch {}
     checkoutForm.reset();
+    checkoutForm.elements.checkout_order_id.value = "";
     if (submitButton) {
       submitButton.textContent = "Заказ принят";
       submitButton.disabled = true;
     }
+    closeCheckoutDrawer();
+    closeCartDrawer();
+    notifyStore(payload.message || "Заказ успешно отправлен! Наш менеджер свяжется с вами.", false, payload.delivery_url);
     if (payload.payment_url) window.location.assign(payload.payment_url);
     return;
   }

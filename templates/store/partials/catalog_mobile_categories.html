@@ -1,0 +1,9 @@
+        <nav class="catalog-mobile-category-tree" id="catalog-mobile-category-tree" aria-label="Дерево категорий" aria-hidden="true">
+          <div class="catalog-mobile-category-header"><strong>Категории</strong><button type="button" class="catalog-category-close" aria-label="Закрыть категории">×</button></div>
+          <a class="catalog-mobile-all-link{% if all_categories %} active{% endif %}" href="{% url 'catalog_categories' %}"{% if all_categories %} aria-current="page"{% endif %}>Все категории</a>
+          <a class="catalog-mobile-all-link{% if not all_categories and not active_category and not only_hits %} active{% endif %}" href="{% url 'catalog' %}">Все товары</a>
+          <a class="catalog-mobile-all-link" href="{% url 'catalog' %}?hits=1">Хиты продаж</a>
+          {% for category in category_tree %}
+            {% include "store/partials/catalog_category_tree_node.html" with node=category tree_id="mobile" category_query_string=category_query_string only %}
+          {% endfor %}
+        </nav>

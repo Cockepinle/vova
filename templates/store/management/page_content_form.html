@@ -9,8 +9,8 @@
     {% if page_content %}<a class="ghost-button" href="{% url 'management_page_blocks' page_content.pk %}" {% if request.management_editor %}target="_blank" rel="noopener"{% endif %}>Информационные блоки</a>{% endif %}
     {% if preview_url %}<a class="ghost-button" href="{{ preview_url }}" target="_blank" rel="noopener">Открыть страницу ↗</a>{% endif %}
   </div>
-  {% if page_content.published_structure and not page_content.published_design.append_to_page and page_content.page != "privacy" and page_content.page != "offer" %}
-    <p class="section-help">На этой странице есть опубликованные информационные блоки. Если текст, баннер или изображение находится в таком блоке, откройте его в разделе «Информационные блоки».</p>
+  {% if page_content.published_structure %}
+    <p class="section-help">Дополнительное содержимое страницы редактируется в разделе «Информационные блоки».</p>
   {% endif %}
   <div class="page-editor-tabs" role="tablist" aria-label="Настройки страницы">
     {% for key, label, fields in tabs %}
