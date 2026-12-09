@@ -57,14 +57,14 @@
           <h2>Реквизиты и адреса</h2>
           <div class="info-row"><h3>Офис и склад</h3><div><p>{{ site_settings.contact_address|default:"г. Москва, ул. Складская, д. 14" }}</p><p>Время работы: {{ site_settings.contact_work_hours|default:"ПН–ПТ 9:00–18:00" }}</p><p>СБ 10:00–15:00 (только самовывоз)</p></div></div>
           <div class="info-row"><h3>Телефон</h3><div><p><a href="tel:{{ site_settings.contact_phone|default:'+7 (800) 555-38-22'|phone_href }}">{{ site_settings.contact_phone|default:"+7 (800) 555-38-22" }}</a></p></div></div>
-          <div class="info-row"><h3>Email</h3><div><p><a href="mailto:{{ site_settings.contact_email|default:'info@pakline.ru' }}">{{ site_settings.contact_email|default:"info@pakline.ru" }}</a></p><p><a href="mailto:{{ site_settings.contact_email_b2b|default:'b2b@pakline.ru' }}">{{ site_settings.contact_email_b2b|default:"b2b@pakline.ru" }}</a> (корпорации)</p></div></div>
+          <div class="info-row"><h3>Email</h3><div><p><a href="mailto:{{ site_settings.contact_email|default:'info@pakline.ru'|public_mail_text }}">{{ site_settings.contact_email|default:"info@pakline.ru"|public_mail_text }}</a></p><p><a href="mailto:{{ site_settings.contact_email_b2b|default:'b2b@pakline.ru'|public_mail_text }}">{{ site_settings.contact_email_b2b|default:"b2b@pakline.ru"|public_mail_text }}</a> (корпорации)</p></div></div>
           <div class="info-row"><h3>Реквизиты</h3><div><p>{{ site_settings.company_name|default:"ООО «ПакЛайн»" }}</p><p>ИНН {{ site_settings.company_inn|default:"7701234567" }}</p><p>КПП {{ site_settings.company_kpp|default:"770101001" }}</p>{% if site_settings.company_legal_address %}<p>Юридический адрес: {{ site_settings.company_legal_address }}</p>{% endif %}</div></div>
 
           <div class="b2b-box">
             <h3>{{ page_content.contacts.b2b_title|default:"Для корпоративных клиентов" }}</h3>
             <h4>{{ page_content.contacts.content_subtitle|default:"Персональный менеджер и индивидуальные условия" }}</h4>
             {% with text=page_content.contacts.content_text|default:"Постоплата 30/60 дней, скидки от объёма, брендированная упаковка, SLA на поставки."|without_demo_copy %}<p>{{ text }}</p>{% endwith %}
-            <a href="mailto:{{ site_settings.contact_email_b2b|default:'b2b@pakline.ru' }}">Написать в B2B</a>
+            <a href="mailto:{{ site_settings.contact_email_b2b|default:'b2b@pakline.ru'|public_mail_text }}">Написать в B2B</a>
           </div>
         </section>
       </div>

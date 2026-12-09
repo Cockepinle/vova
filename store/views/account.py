@@ -1,8 +1,11 @@
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from ..account_forms import RegistrationDetailsForm
+from ..mail_throttle import limit_public_mail
 
 from .common import CartItem, CustomerProfile, CustomerRequest, EmailVerificationCode, FavoriteItem, JsonResponse, Order, SiteSettings, User, auth_required_payload, authenticate
 
@@ -17,12 +20,20 @@ def create_customer_request(request):
     except json.JSONDecodeError:
         return JsonResponse({"error": "Некорректные данные"}, status=400)
 
-    name = (payload.get("name") or "").strip()
-    email = (payload.get("email") or "").strip().lower()
-    text = (payload.get("text") or "").strip()
+    if not isinstance(payload, dict) or any(
+        not isinstance(payload.get(field, ""), str)
+        for field in ("name", "email", "text", "company", "phone", "request_type")
+    ):
+        return JsonResponse({"error": "Некорректные данные"}, status=400)
+
+    name = payload.get("name", "").strip()
+    email = payload.get("email", "").strip().lower()
+    text = payload.get("text", "").strip()
 
     if not name or not email or not text:
         return JsonResponse({"error": "Заполните имя, email и описание заявки"}, status=400)
+    if limited := limit_public_mail(request, "request"):
+        return limited
 
     customer_request = CustomerRequest.objects.create(
         user=request.user if request.user.is_authenticated else None,
@@ -215,10 +226,15 @@ def account_password_reset_request(request):
     except json.JSONDecodeError:
         return JsonResponse({"error": "Некорректные данные"}, status=400)
 
-    email = (payload.get("email") or "").strip().lower()
-
-    if not email:
+    if not isinstance(payload, dict) or not isinstance(payload.get("email"), str):
         return JsonResponse({"error": "Введите email"}, status=400)
+    email = payload["email"].strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return JsonResponse({"error": "Введите корректный email"}, status=400)
+    if limited := limit_public_mail(request, "account-code", recipient=email):
+        return limited
 
     customers = User.objects.filter(is_staff=False, is_superuser=False)
     user = customers.filter(email=email).first() or customers.filter(username=email).first()
@@ -301,6 +317,8 @@ def account_register(request):
     details = form.cleaned_data
     email = details["email"]
 
+    if limited := limit_public_mail(request, "account-code", recipient=email):
+        return limited
     code, message = send_account_code(email, f"Код подтверждения · {settings.EMAIL_COMPANY_NAME}", "Ваш код подтверждения: {code}")
 
     if not code:
@@ -345,6 +363,8 @@ def account_profile(request):
     verification = None
     if email != user.email:
         if not payload.get("code"):
+            if limited := limit_public_mail(request, "account-code", recipient=email):
+                return limited
             code, message = send_account_code(
                 email, f"Подтверждение нового email · {settings.EMAIL_COMPANY_NAME}",
                 "Ваш код подтверждения нового email: {code}", purpose=purpose,

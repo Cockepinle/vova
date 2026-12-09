@@ -110,7 +110,7 @@ class CheckoutPaymentTests(TestCase):
             **self.payload("cash"), "checkout_order_id": draft_id,
             "company_inn": "7701234567", "company_kpp": "770101001",
         }
-        with patch("store.notifications.notify_manager") as notify:
+        with patch("store.notifications.notify_manager") as notify, self.captureOnCommitCallbacks(execute=True):
             for _ in range(2):
                 response = self.client.post(reverse("checkout_order"), payload, content_type="application/json")
                 self.assertEqual(response.status_code, 200, response.content)
@@ -160,7 +160,7 @@ class CheckoutPaymentTests(TestCase):
 
         payload = {**initial, "payment_method": "invoice", "company": "Компания для счёта",
                    "company_inn": "0012345678", "company_kpp": "012345678"}
-        with patch("store.notifications.notify_manager") as notify:
+        with patch("store.notifications.notify_manager") as notify, self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(reverse("checkout_order"), payload, content_type="application/json")
         self.assertEqual(response.status_code, 200, response.content)
         order = self.customer.orders.get()
@@ -197,7 +197,7 @@ class CheckoutPaymentTests(TestCase):
         self.assertEqual(self.customer.orders.get().company_kpp, "")
 
     def test_invoice_notifies_manager_separately_and_remains_visible_to_customer(self):
-        with patch("store.notifications.notify_manager") as notify:
+        with patch("store.notifications.notify_manager") as notify, self.captureOnCommitCallbacks(execute=True):
             response = self.post_checkout("invoice")
         self.assertEqual(response.status_code, 200, response.content)
         order = Order.objects.get(user=self.customer)
@@ -370,7 +370,7 @@ class CheckoutPaymentTests(TestCase):
         self.assertFalse(DeliveryMethod.objects.get(code="own-delivery").is_active)
 
     def test_quote_request_is_separate_from_order_and_payment(self):
-        with patch("store.notifications.notify_manager") as notify:
+        with patch("store.notifications.notify_manager") as notify, self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(
                 reverse("create_customer_request"),
                 json.dumps({
@@ -391,7 +391,7 @@ class CheckoutPaymentTests(TestCase):
 
     def test_quote_request_is_saved_when_manager_notification_fails(self):
         with patch("store.notifications.notify_manager", side_effect=RuntimeError("mail unavailable")):
-            with self.assertLogs("store.notifications", level="ERROR"):
+            with self.assertLogs("store.notifications", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post(
                     reverse("create_customer_request"),
                     json.dumps({
@@ -414,7 +414,8 @@ class CheckoutPaymentTests(TestCase):
 
     def test_notification_failure_does_not_cancel_order(self):
         with patch("store.notifications.notify_manager", side_effect=RuntimeError("mail unavailable")):
-            response = self.post_checkout()
+            with self.assertLogs("store.notifications", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
+                response = self.post_checkout()
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Order.objects.filter(user=self.customer).exists())
 

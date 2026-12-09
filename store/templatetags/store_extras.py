@@ -3,11 +3,13 @@ import re
 
 from django import template
 
+from store.notifications import public_mail_text
 from store.services.content_blocks import sanitize_builder_structure
 from store.uploads import upload_policy
 
 register = template.Library()
 register.simple_tag(upload_policy)
+register.filter("public_mail_text", public_mail_text)
 
 
 @register.filter

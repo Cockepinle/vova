@@ -15,7 +15,13 @@ if not os.environ.get("VERCEL") and not os.environ.get("DJANGO_SKIP_DOTENV") and
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip()
+        if key.startswith("TIMEWEB_EMAIL_"):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
 
 
 IS_VERCEL = bool(os.environ.get("VERCEL"))
@@ -184,20 +190,74 @@ ADMIN_LOGIN_LOCKOUT_SECONDS = int(os.environ.get("ADMIN_LOGIN_LOCKOUT_SECONDS", 
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+_selected_email_provider = os.environ.get("EMAIL_PROVIDER", "").strip().lower()
+if not _selected_email_provider and any(key.startswith("TIMEWEB_EMAIL_") for key in os.environ):
+    raise ImproperlyConfigured("Set EMAIL_PROVIDER explicitly when TIMEWEB_EMAIL_* variables are present.")
+EMAIL_PROVIDER = _selected_email_provider or "legacy"
 EMAIL_COMPANY_NAME = 'ООО "579"'
-_default_from_address = parseaddr(os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@pakline.ru"))[1]
-_server_email_address = parseaddr(os.environ.get("SERVER_EMAIL", _default_from_address))[1]
-DEFAULT_FROM_EMAIL = formataddr((EMAIL_COMPANY_NAME, _default_from_address))
-SERVER_EMAIL = formataddr((EMAIL_COMPANY_NAME, _server_email_address))
-MANAGER_EMAIL = os.environ.get("MANAGER_EMAIL", os.environ.get("EMAIL_HOST_USER", ""))
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or "587")
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
-EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT") or "10")
+TIMEWEB_EMAIL_ADDRESS = "info@ooo579.ru"
+MAIL_TRUSTED_PROXY_IPS = frozenset(
+    address.strip() for address in os.environ.get("MAIL_TRUSTED_PROXY_IPS", "").split(",") if address.strip()
+)
+
+if EMAIL_PROVIDER == "timeweb":
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    _timeweb_keys = (
+        "HOST", "PORT", "USE_SSL", "USE_TLS", "HOST_USER", "HOST_PASSWORD",
+        "DEFAULT_FROM_EMAIL", "MANAGER_EMAIL", "TIMEOUT",
+    )
+    _missing_timeweb_keys = [f"TIMEWEB_EMAIL_{key}" for key in _timeweb_keys
+                             if not os.environ.get(f"TIMEWEB_EMAIL_{key}", "").strip()]
+    if _missing_timeweb_keys:
+        raise ImproperlyConfigured("Set " + ", ".join(_missing_timeweb_keys) + " before activating Timeweb.")
+
+    EMAIL_HOST = os.environ["TIMEWEB_EMAIL_HOST"].strip()
+    try:
+        EMAIL_PORT = int(os.environ["TIMEWEB_EMAIL_PORT"])
+        EMAIL_TIMEOUT = int(os.environ["TIMEWEB_EMAIL_TIMEOUT"])
+    except ValueError:
+        raise ImproperlyConfigured("Timeweb SMTP port and timeout must be integers.") from None
+    if EMAIL_HOST.casefold() != "smtp.timeweb.ru" or EMAIL_PORT != 465:
+        raise ImproperlyConfigured("Timeweb SMTP requires smtp.timeweb.ru on port 465.")
+    if EMAIL_TIMEOUT <= 0:
+        raise ImproperlyConfigured("TIMEWEB_EMAIL_TIMEOUT must be positive.")
+    EMAIL_USE_SSL = os.environ["TIMEWEB_EMAIL_USE_SSL"].strip().lower() in {"1", "true"}
+    EMAIL_USE_TLS = os.environ["TIMEWEB_EMAIL_USE_TLS"].strip().lower() in {"1", "true"}
+    if not EMAIL_USE_SSL or os.environ["TIMEWEB_EMAIL_USE_TLS"].strip().lower() not in {"0", "false"}:
+        raise ImproperlyConfigured("Timeweb requires implicit TLS: set USE_SSL=True and USE_TLS=False.")
+
+    _timeweb_mailboxes = {
+        key: os.environ[f"TIMEWEB_EMAIL_{key}"].strip().casefold()
+        for key in ("HOST_USER", "DEFAULT_FROM_EMAIL", "MANAGER_EMAIL")
+    }
+    _invalid_timeweb_mailboxes = [
+        f"TIMEWEB_EMAIL_{key}" for key, address in _timeweb_mailboxes.items()
+        if address != TIMEWEB_EMAIL_ADDRESS
+    ]
+    if _invalid_timeweb_mailboxes:
+        raise ImproperlyConfigured(
+            ", ".join(_invalid_timeweb_mailboxes) + " must use the corporate mailbox info@ooo579.ru."
+        )
+    EMAIL_HOST_USER = _timeweb_mailboxes["HOST_USER"]
+    MANAGER_EMAIL = _timeweb_mailboxes["MANAGER_EMAIL"]
+    EMAIL_HOST_PASSWORD = os.environ["TIMEWEB_EMAIL_HOST_PASSWORD"]
+    DEFAULT_FROM_EMAIL = SERVER_EMAIL = formataddr((EMAIL_COMPANY_NAME, _timeweb_mailboxes["DEFAULT_FROM_EMAIL"]))
+elif EMAIL_PROVIDER == "legacy":
+    EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or "587")
+    EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT") or "10")
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+    EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+    MANAGER_EMAIL = os.environ.get("MANAGER_EMAIL", EMAIL_HOST_USER)
+    _default_from_address = parseaddr(os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@pakline.ru"))[1]
+    _server_email_address = parseaddr(os.environ.get("SERVER_EMAIL", _default_from_address))[1]
+    DEFAULT_FROM_EMAIL = formataddr((EMAIL_COMPANY_NAME, _default_from_address))
+    SERVER_EMAIL = formataddr((EMAIL_COMPANY_NAME, _server_email_address))
+else:
+    raise ImproperlyConfigured("EMAIL_PROVIDER must be legacy or timeweb.")
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()

@@ -102,9 +102,10 @@ class StorefrontFollowupTests(TestCase):
         ):
             response = self.client.post(reverse(route), payload, content_type="application/json")
             self.assertEqual(response.status_code, 200)
-        request = self.client.post(reverse("create_customer_request"), {
-            "name": "Покупатель", "email": "buyer@example.test", "text": "КП на 15000 коробок",
-        }, content_type="application/json")
+        with self.captureOnCommitCallbacks(execute=True):
+            request = self.client.post(reverse("create_customer_request"), {
+                "name": "Покупатель", "email": "buyer@example.test", "text": "КП на 15000 коробок",
+            }, content_type="application/json")
         self.assertEqual(request.status_code, 200)
         self.assertIn("15000 коробок", mail.outbox[2].body)
 
@@ -116,10 +117,11 @@ class StorefrontFollowupTests(TestCase):
         self.client.post(reverse("add_to_cart"), {
             "product_id": product.pk, "quantity": 15000,
         }, content_type="application/json")
-        response = self.client.post(reverse("checkout_order"), {
-            "full_name": "Покупатель", "phone": "+79990000000", "email": buyer.email,
-            "payment_method": "invoice", "company": "ООО Тест", "company_inn": "7701234567",
-        }, content_type="application/json")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("checkout_order"), {
+                "full_name": "Покупатель", "phone": "+79990000000", "email": buyer.email,
+                "payment_method": "invoice", "company": "ООО Тест", "company_inn": "7701234567",
+            }, content_type="application/json")
         self.assertEqual(response.status_code, 200, response.content)
         order = Order.objects.get(user=buyer)
         self.assertEqual(order.items.get().quantity, 15000)

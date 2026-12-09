@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.utils.html import strip_tags
 
+from ..notifications import public_mail_text
 from ..access import preview_page_blocks
 from ..legacy_documents import legacy_document
 from ..models import PageContent, SiteSettings
@@ -94,7 +95,7 @@ def render_document(request, slug, page=None, *, preview=False, footer_label=Non
     config = SiteSettings.get_solo()
     context = {
         "document": legacy_document(slug, config),
-        "formatted_document": sanitize_document(page.document_html) if page else "",
+        "formatted_document": sanitize_document(public_mail_text(page.document_html)) if page else "",
         "show_footer_cta": False,
     }
     if page:

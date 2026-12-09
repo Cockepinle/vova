@@ -1,7 +1,6 @@
+import logging
 import secrets
-import smtplib
 from datetime import timedelta
-from django.conf import settings
 from django.core.mail import send_mail
 from django.db.models import Q
 from django.http import JsonResponse, HttpResponse
@@ -10,23 +9,25 @@ from django.utils.crypto import constant_time_compare
 from ..models import Category, EmailVerificationCode, FavoriteItem, Product
 from .catalog import get_store_products, serialize_product
 
+
+logger = logging.getLogger(__name__)
+
 def auth_required_payload():
     return JsonResponse({"auth_required": True, "error": "Войдите или зарегистрируйтесь, чтобы продолжить"}, status=403)
 
 def send_account_code(email, subject, text, *, purpose=None):
     code = str(100000 + secrets.randbelow(900000))
+    try:
+        if send_mail(subject, text.format(code=code), None, [email], fail_silently=False) != 1:
+            raise RuntimeError("Email backend did not accept the message")
+    except Exception:
+        logger.warning("Account verification email could not be sent")
+        return None, "Не удалось отправить код на почту. Попробуйте ещё раз позже."
+
     pending = EmailVerificationCode.objects.filter(email=email, is_used=False)
     if purpose:
         pending = pending.filter(payload__type=purpose)
     pending.update(is_used=True)
-
-    try:
-        send_mail(subject, text.format(code=code), None, [email], fail_silently=False)
-    except (smtplib.SMTPException, OSError, TimeoutError):
-        if settings.DEBUG:
-            return code, f"Почта сейчас не отправилась, но код создан. Код для локальной проверки: {code}"
-
-        return None, "Не удалось отправить код на почту. Проверьте SMTP-настройки и попробуйте ещё раз."
 
     return code, "Мы отправили код подтверждения на email."
 
