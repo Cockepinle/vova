@@ -13,6 +13,9 @@ const cartBulkActions = drawer.querySelector(".cart-bulk-actions");
 const cartSelectAll = drawer.querySelector(".cart-select-all");
 const cartRemoveSelected = drawer.querySelector(".cart-remove-selected");
 const checkoutDrawer = document.querySelector(".checkout-drawer");
+const checkoutStorageOwner = checkoutDrawer?.dataset.checkoutOwner || "guest";
+const checkoutDraftKey = "paklineCheckoutFormDraft:" + checkoutStorageOwner;
+const checkoutOrderKey = "paklineCheckoutOrderId:" + checkoutStorageOwner;
 let cartProductQuantities = {};
 let cartActionPending = false;
 let cartRevision = 0;
@@ -166,7 +169,7 @@ function saveCheckoutDraft() {
 
 async function syncCheckoutDraft(form, revision) {
   if (revision !== checkoutRevision || checkoutSubmitting) return;
-  const method = form?.querySelector('input[name="payment_method"]:checked')?.value || "invoice";
+  const method = form?.querySelector('input[name="payment_method"]:checked')?.value || "";
   const deliveryMethod = form?.querySelector('input[name="delivery_method"]:checked')?.value || "pickup";
   const deliveryAddress = form?.querySelector('[name="delivery_address"]')?.value || "";
   const storedId = form.elements.checkout_order_id.value;
@@ -187,7 +190,7 @@ async function syncCheckoutDraft(form, revision) {
   if (response?.ok && payload.checkout_order_id) {
     form.elements.checkout_order_id.value = String(payload.checkout_order_id);
     try {
-      sessionStorage.setItem("paklineCheckoutOrderId", form.elements.checkout_order_id.value);
+      sessionStorage.setItem(checkoutOrderKey, form.elements.checkout_order_id.value);
     } catch {}
   } else if (checkoutDrawer.classList.contains("is-open")) {
     const message = form?.querySelector(".checkout-message");
@@ -202,10 +205,11 @@ async function syncCheckoutDraft(form, revision) {
 function storeCheckoutFormDraft(form) {
   if (!form) return;
   const draft = Object.fromEntries(
-    [...new FormData(form).entries()].filter(([name]) => name !== "checkout_order_id"),
+    [...new FormData(form).entries()].filter(([name]) => !["checkout_order_id", "csrfmiddlewaretoken"].includes(name)),
   );
+  for (const field of form.querySelectorAll("[data-invoice-fields] input")) draft[field.name] = field.value;
   try {
-    sessionStorage.setItem("paklineCheckoutFormDraft", JSON.stringify(draft));
+    sessionStorage.setItem(checkoutDraftKey, JSON.stringify(draft));
   } catch (_) {
     // Keep the checkout functional if the browser blocks session storage.
   }
@@ -215,9 +219,9 @@ function restoreCheckoutFormDraft(form) {
   if (!form) return;
   let draft;
   try {
-    draft = JSON.parse(sessionStorage.getItem("paklineCheckoutFormDraft") || "null");
+    draft = JSON.parse(sessionStorage.getItem(checkoutDraftKey) || "null");
   } catch (_) {
-    sessionStorage.removeItem("paklineCheckoutFormDraft");
+    sessionStorage.removeItem(checkoutDraftKey);
     return;
   }
   if (!draft || typeof draft !== "object") return;
@@ -230,6 +234,14 @@ function restoreCheckoutFormDraft(form) {
       }
     });
   });
+}
+
+function syncInvoiceFields(form) {
+  const invoice = form.querySelector('input[name="payment_method"]:checked')?.value === "invoice";
+  const fields = form.querySelector("[data-invoice-fields]");
+  fields.hidden = fields.disabled = !invoice;
+  form.elements.company.required = invoice;
+  form.querySelector("[data-checkout-company-label]").textContent = invoice ? "Компания *" : "Компания";
 }
 
 function openCheckoutDrawer(paymentMethod = "") {
@@ -258,8 +270,9 @@ function openCheckoutDrawer(paymentMethod = "") {
       const option = checkoutForm.querySelector(`input[name="payment_method"][value="${paymentMethod}"]`);
       if (option) option.checked = true;
     }
+    syncInvoiceFields(checkoutForm);
     try {
-      const storedId = sessionStorage.getItem("paklineCheckoutOrderId");
+      const storedId = sessionStorage.getItem(checkoutOrderKey);
       if (storedId) checkoutForm.elements.checkout_order_id.value = storedId;
     } catch {}
   }
@@ -646,10 +659,11 @@ document.addEventListener("submit", async (event) => {
   if (requestSucceeded) {
     applyCartMutation(payload.cart, {saveDraft: false});
     try {
-      sessionStorage.removeItem("paklineCheckoutOrderId");
-      sessionStorage.removeItem("paklineCheckoutFormDraft");
+      sessionStorage.removeItem(checkoutOrderKey);
+      sessionStorage.removeItem(checkoutDraftKey);
     } catch {}
     checkoutForm.reset();
+    syncInvoiceFields(checkoutForm);
     checkoutForm.elements.checkout_order_id.value = "";
     if (submitButton) {
       submitButton.textContent = "Заказ принят";
@@ -675,6 +689,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.matches('.checkout-panel input[name="payment_method"]')) syncInvoiceFields(event.target.form);
   if (event.target.matches('.checkout-panel input[name="payment_method"], .checkout-panel input[name="delivery_method"], .checkout-panel input[name="delivery_address"]')) saveCheckoutDraft();
 });
 

@@ -1,5 +1,8 @@
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
+from django.db import IntegrityError
+
+from ..account_forms import RegistrationDetailsForm
 
 from .common import CartItem, CustomerProfile, CustomerRequest, EmailVerificationCode, FavoriteItem, JsonResponse, Order, SiteSettings, User, auth_required_payload, authenticate
 
@@ -142,7 +145,12 @@ def account_verify(request):
         consume_account_verification(verification, "registration")
         return JsonResponse({"error": "Пользователь с таким email уже существует"}, status=400)
 
-    user = User.objects.create_user(username=email, email=email, password=data.get("password"))
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=email, email=email, password=data.get("password"))
+    except IntegrityError:
+        consume_account_verification(verification, "registration")
+        return JsonResponse({"error": "Пользователь с таким email уже существует"}, status=409)
     if password_hash := data.get("password_hash"):
         user.password = password_hash
         user.save(update_fields=["password"])
@@ -279,16 +287,19 @@ def account_register(request):
     except json.JSONDecodeError:
         return JsonResponse({"error": "Некорректные данные"}, status=400)
 
-    email = (payload.get("email") or "").strip().lower()
-    password = payload.get("password") or ""
-    name = (payload.get("name") or "").strip()
-    company = (payload.get("company") or "").strip()
-    phone = (payload.get("phone") or "").strip()
-
-    if not email or not password:
-        return JsonResponse({"error": "Email и пароль обязательны"}, status=400)
-    if User.objects.filter(username=email).exists() or User.objects.filter(email=email).exists():
-        return JsonResponse({"error": "Пользователь с таким email уже существует"}, status=400)
+    if not isinstance(payload, dict) or any(
+        not isinstance(payload.get(field, ""), str)
+        for field in ("name", "email", "company", "phone", "password")
+    ):
+        return JsonResponse({"error": "Некорректные данные"}, status=400)
+    password = payload.get("password", "")
+    if not password:
+        return JsonResponse({"error": "Пароль обязателен"}, status=400)
+    form = RegistrationDetailsForm(payload)
+    if not form.is_valid():
+        return JsonResponse({"error": form.error_message()}, status=400)
+    details = form.cleaned_data
+    email = details["email"]
 
     code, message = send_account_code(email, f"Код подтверждения · {settings.EMAIL_COMPANY_NAME}", "Ваш код подтверждения: {code}")
 
@@ -299,16 +310,73 @@ def account_register(request):
         email=email,
         code=code,
         payload={
-            "email": email,
+            **details,
             "type": "registration",
             "password_hash": make_password(password),
-            "name": name,
-            "company": company,
-            "phone": phone,
         },
     )
 
     return JsonResponse({"ok": True, "verification_required": True, "message": message})
+
+@require_POST
+@transaction.atomic
+def account_profile(request):
+    if not request.user.is_authenticated:
+        return auth_required_payload()
+    user = User.objects.select_for_update().get(pk=request.user.pk)
+    if user.is_staff or user.is_superuser:
+        return JsonResponse({"error": "Этот раздел доступен только покупателям."}, status=403)
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        payload = None
+    if not isinstance(payload, dict) or any(
+        not isinstance(payload.get(field, ""), str)
+        for field in ("name", "email", "company", "phone", "code")
+    ):
+        return JsonResponse({"error": "Некорректные данные"}, status=400)
+
+    form = RegistrationDetailsForm(payload, user=user)
+    if not form.is_valid():
+        return JsonResponse({"error": form.error_message()}, status=400)
+    details = form.cleaned_data
+    email = details["email"]
+    purpose = f"profile_email:{user.pk}"
+    verification = None
+    if email != user.email:
+        if not payload.get("code"):
+            code, message = send_account_code(
+                email, f"Подтверждение нового email · {settings.EMAIL_COMPANY_NAME}",
+                "Ваш код подтверждения нового email: {code}", purpose=purpose,
+            )
+            if not code:
+                return JsonResponse({"error": message}, status=503)
+            EmailVerificationCode.objects.create(email=email, code=code, payload={"type": purpose})
+            return JsonResponse({"verification_required": True, "message": message})
+
+        verification = check_account_verification(email, payload["code"].strip(), purpose)
+        if not verification:
+            return JsonResponse({"error": "Неверный или просроченный код подтверждения."}, status=400)
+
+    user.first_name, _, user.last_name = details["name"].partition(" ")
+    fields = ["first_name", "last_name"]
+    if verification:
+        user.email = user.username = email
+        fields.extend(["email", "username"])
+    try:
+        with transaction.atomic():
+            user.save(update_fields=fields)
+    except IntegrityError:
+        return JsonResponse({"error": "Пользователь с таким email уже существует."}, status=409)
+    profile, _ = CustomerProfile.objects.get_or_create(user=user)
+    profile.company = details["company"]
+    profile.phone = details["phone"]
+    profile.save(update_fields=["company", "phone"])
+    if verification:
+        consume_account_verification(verification, purpose)
+
+    return JsonResponse({"ok": True, "profile": details, "message": "Данные профиля сохранены."})
+
 
 @require_GET
 def account_orders(request):

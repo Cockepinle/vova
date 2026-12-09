@@ -7,9 +7,9 @@
     {% include "store/partials/theme.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include "store/partials/seo.html" %}
-    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=49">
-    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=61">
-    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=4">{% endif %}
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=51">
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=64">
+    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=5">{% endif %}
   </head>
   <body>
     {% include "store/partials/header.html" %}
@@ -53,12 +53,16 @@
           <h2>{{ home_categories.content.text }}</h2>
           <a href="{% url 'catalog_categories' %}">Весь каталог <span>›</span></a>
         </div>
-        {% include "store/partials/category_carousel.html" %}
         <div class="category-grid">
-          {% static "store/images/no-photo.svg" as category_placeholder %}
           {% for category in categories %}
             <a class="category-card" href="{% url 'catalog' %}?category={{ category.slug|urlencode }}">
-              <div class="category-card-media"><img src="{{ category.image|default:category_placeholder }}" alt="" loading="lazy" decoding="async"></div>
+              <div class="category-card-media">
+                {% if category.image %}
+                  <img src="{{ category.image }}" alt="" loading="lazy" decoding="async">
+                {% else %}
+                  <svg class="category-placeholder" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 4-5 5 5"/></svg>
+                {% endif %}
+              </div>
               <span>{{ category.name }}</span>
             </a>
           {% endfor %}
@@ -164,9 +168,9 @@
       <img class="image-lightbox-img" src="" alt="">
     </div>
     <script>window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};</script>
-    <script src="{% static 'store/js/cart.js' %}?v=48"></script>
-    <script src="{% static 'store/js/account.js' %}?v=10"></script>
-    <script src="{% static 'store/js/home.js' %}?v=45"></script>
+    <script src="{% static 'store/js/cart.js' %}?v=50"></script>
+    <script src="{% static 'store/js/account.js' %}?v=11"></script>
+    <script src="{% static 'store/js/home.js' %}?v=46"></script>
     <script src="{% static 'store/js/favorites.js' %}?v=27"></script>
     {% include "store/partials/mobile_actions.html" %}
     <script src="{% static 'store/js/responsive.js' %}?v=49"></script>

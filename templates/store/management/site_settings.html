@@ -36,7 +36,7 @@
           {% if field.name == "logo_media" %}
             {% include "store/management/content_image_field.html" with fallback=form.instance.logo_url remove=form.remove_logo upload=form.logo_image %}
           {% else %}
-          <label><span>{{ field.label }}{% if field.field.required %} *{% endif %}</span>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</label>
+          <label{% if field.name == "company_legal_address" %} class="company-legal-address"{% endif %}><span>{{ field.label }}{% if field.field.required %} *{% endif %}</span>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</label>
           {% endif %}
         {% endfor %}
       </div>

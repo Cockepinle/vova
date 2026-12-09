@@ -47,6 +47,63 @@ class CatalogMigrationTests(TransactionTestCase):
         self.assertIsNone(old_item.volume_m3)
         self.assertEqual(apps.get_model('store', 'Order').objects.get(pk=order.pk).total, Decimal('370.35'))
 
+    def test_checkout_payment_upgrade_preserves_order_labels_and_company_settings(self):
+        old_target = [("store", "0050_product_volume_m3")]
+        new_target = [("store", "0051_legal_address_checkout_payments")]
+        self.addCleanup(self.restore_latest)
+        executor = MigrationExecutor(connection)
+        executor.migrate(old_target)
+        apps = executor.loader.project_state(old_target).apps
+        settings = apps.get_model("store", "SiteSettings").objects.create(company_name="Существующая компания")
+        user = apps.get_model("auth", "User").objects.create(username="historic-buyer")
+        invoice, _ = apps.get_model("store", "PaymentMethod").objects.update_or_create(
+            code="invoice", defaults={"name": "Прежний счёт", "kind": "invoice"},
+        )
+        orders = apps.get_model("store", "Order")
+        without_snapshot = orders.objects.create(user=user, number="LEGACY-2", payment_method=invoice)
+        with_snapshot = orders.objects.create(
+            user=user, number="LEGACY-3", payment_method=invoice, payment_method_name="Имя из заказа",
+        )
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(new_target)
+        apps = executor.loader.project_state(new_target).apps
+        orders = apps.get_model("store", "Order").objects
+        self.assertEqual(orders.get(pk=without_snapshot.pk).payment_method_name, "Прежний счёт")
+        self.assertEqual(orders.get(pk=with_snapshot.pk).payment_method_name, "Имя из заказа")
+        methods = apps.get_model("store", "PaymentMethod").objects
+        self.assertEqual(methods.get(code="invoice").pk, invoice.pk)
+        self.assertEqual(methods.get(code="cash").kind, "cash")
+        saved = apps.get_model("store", "SiteSettings").objects.get(pk=settings.pk)
+        self.assertEqual(saved.company_name, "Существующая компания")
+        self.assertEqual(saved.company_legal_address, "")
+
+    def test_order_requisites_upgrade_keeps_historical_customer_data(self):
+        old_target = [("store", "0051_legal_address_checkout_payments")]
+        new_target = [("store", "0052_order_company_tax_details")]
+        self.addCleanup(self.restore_latest)
+        executor = MigrationExecutor(connection)
+        executor.migrate(old_target)
+        apps = executor.loader.project_state(old_target).apps
+        user = apps.get_model("auth", "User").objects.create(username="historic-invoice-buyer")
+        apps.get_model("store", "CustomerProfile").objects.create(user=user, inn="7701234567", kpp="770101001")
+        invoice, _ = apps.get_model("store", "PaymentMethod").objects.get_or_create(
+            code="invoice", defaults={"name": "Счёт", "kind": "invoice"},
+        )
+        order = apps.get_model("store", "Order").objects.create(
+            user=user, number="LEGACY-INVOICE", company="Компания из заказа",
+            payment_method=invoice, payment_method_name="Выставить счёт", total=Decimal("125.50"),
+        )
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(new_target)
+        model = executor.loader.project_state(new_target).apps.get_model("store", "Order")
+        saved = model.objects.get(pk=order.pk)
+        self.assertEqual((saved.company, saved.company_inn, saved.company_kpp), ("Компания из заказа", "", ""))
+        self.assertEqual(saved.payment_method_id, invoice.pk)
+        self.assertEqual(saved.payment_method_name, "Выставить счёт")
+        self.assertEqual(saved.total, Decimal("125.50"))
+
     @staticmethod
     def restore_latest():
         executor = MigrationExecutor(connection)

@@ -47,25 +47,26 @@ class StorefrontFollowupTests(TestCase):
                 cart = self.client.post(reverse("clear_cart")).json()
                 self.assertEqual((cart["count"], cart["total_quantity"], cart["items"]), (0, 0, []))
 
-    def test_carousel_reads_current_visible_roots_in_catalog_order(self):
+    def test_home_grid_reads_current_visible_categories_in_catalog_order(self):
         second = Category.objects.create(name="Вторая", sort_order=20)
         first = Category.objects.create(name="Первая", sort_order=10)
         child = Category.objects.create(name="Подкатегория", parent=first)
         archive = Category.objects.create(name="Архив")
         hidden = Category.objects.create(name="Скрытая", is_active=False)
         response = self.client.get(reverse("home"))
-        self.assertEqual([item["name"] for item in response.context["quick_categories"]], [first.name, second.name])
-        self.assertContains(response, "quick-category-list")
-        self.assertContains(response, "store/images/no-photo.svg")
-        for category in (child, archive, hidden):
-            self.assertFalse(any(item["slug"] == category.slug for item in response.context["quick_categories"]))
+        self.assertEqual([item["name"] for item in response.context["categories"] if item["parent_id"] is None], [first.name, second.name])
+        self.assertNotContains(response, "quick-category-list")
+        self.assertContains(response, 'class="category-placeholder"')
+        self.assertIn(child.slug, [item["slug"] for item in response.context["categories"]])
+        for category in (archive, hidden):
+            self.assertFalse(any(item["slug"] == category.slug for item in response.context["categories"]))
         staff = get_user_model().objects.create_superuser("category-admin")
         self.client.force_login(staff)
         saved = self.client.post(reverse("management_category_edit", args=[first.pk]), {
             "name": "Переименованная", "slug": first.slug, "sort_order": 10, "is_active": "on",
         })
         self.assertEqual(saved.status_code, 302)
-        self.assertEqual(self.client.get(reverse("home")).context["quick_categories"][0]["name"], "Переименованная")
+        self.assertEqual(self.client.get(reverse("home")).context["categories"][0]["name"], "Переименованная")
 
     def test_product_name_and_exact_stock_use_current_data_with_separate_seo_title(self):
         category = Category.objects.create(name="Упаковка")
@@ -117,7 +118,7 @@ class StorefrontFollowupTests(TestCase):
         }, content_type="application/json")
         response = self.client.post(reverse("checkout_order"), {
             "full_name": "Покупатель", "phone": "+79990000000", "email": buyer.email,
-            "payment_method": "invoice",
+            "payment_method": "invoice", "company": "ООО Тест", "company_inn": "7701234567",
         }, content_type="application/json")
         self.assertEqual(response.status_code, 200, response.content)
         order = Order.objects.get(user=buyer)

@@ -278,27 +278,3 @@ document.addEventListener("keydown", (event) => {
     closeProductModal();
   }
 });
-
-(() => {
-  const carousel = document.querySelector("[data-quick-categories]");
-  if (!carousel) return;
-  const list = carousel.querySelector(".quick-category-list");
-  const [previous, next] = carousel.querySelectorAll("[data-category-step]");
-
-  function updateArrows() {
-    const scrollable = list.scrollWidth > carousel.clientWidth + 1;
-    previous.hidden = next.hidden = !scrollable;
-    const limit = list.scrollWidth - list.clientWidth;
-    previous.disabled = list.scrollLeft <= 1;
-    next.disabled = list.scrollLeft >= limit - 1;
-  }
-
-  for (const arrow of [previous, next]) {
-    arrow.addEventListener("click", () => {
-      list.scrollBy({left: Number(arrow.dataset.categoryStep) * list.clientWidth * .8});
-    });
-  }
-  list.addEventListener("scroll", updateArrows, {passive: true});
-  new ResizeObserver(updateArrows).observe(carousel);
-  updateArrows();
-})();

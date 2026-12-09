@@ -16,6 +16,28 @@ def public_content_blocks(structure):
 
 
 @register.filter
+def responsive_block_css(styles):
+    declarations = []
+    for key, value in styles.items():
+        limit = "12%" if key.startswith("padding") else "8%"
+        if key in {"padding", "margin"}:
+            values = value.split()
+            top = values[0]
+            right = values[1] if len(values) > 1 else top
+            bottom = values[2] if len(values) > 2 else top
+            left = values[3] if len(values) > 3 else right
+            right = f"min({right}, {limit})" if right != "0" else right
+            left = f"min({left}, {limit})" if left != "0" else left
+            value = f"{top} {right} {bottom} {left}"
+        elif value != "0" and key in {"padding-left", "padding-right", "margin-left", "margin-right"}:
+            value = f"min({value}, {limit})"
+        elif key == "font-size" and value != "0":
+            value = f"min({value}, max(1.25rem, 12cqi))"
+        declarations.append(f"{key}:{value}")
+    return ";".join(declarations)
+
+
+@register.filter
 def to_json(value):
     return json.dumps(value, ensure_ascii=False)
 

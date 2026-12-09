@@ -13,9 +13,12 @@ from .catalog import get_store_products, serialize_product
 def auth_required_payload():
     return JsonResponse({"auth_required": True, "error": "Войдите или зарегистрируйтесь, чтобы продолжить"}, status=403)
 
-def send_account_code(email, subject, text):
+def send_account_code(email, subject, text, *, purpose=None):
     code = str(100000 + secrets.randbelow(900000))
-    EmailVerificationCode.objects.filter(email=email, is_used=False).update(is_used=True)
+    pending = EmailVerificationCode.objects.filter(email=email, is_used=False)
+    if purpose:
+        pending = pending.filter(payload__type=purpose)
+    pending.update(is_used=True)
 
     try:
         send_mail(subject, text.format(code=code), None, [email], fail_silently=False)

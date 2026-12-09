@@ -39,7 +39,6 @@ button, .primary-button, .ghost-button, input, select, textarea, .mgmt-card, .mg
 [data-media-picker-pending]:not([hidden]) { margin: .5rem 0; }
 .media-upload-form { margin-top: 18px; }
 .media-list { display: grid; gap: 10px; margin-top: 20px; }
-.media-list article { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .media-list small { display: block; color: var(--muted); margin-top: 4px; }
 .media-used { color: var(--blue) !important; }
 .media-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1039,7 +1038,7 @@ textarea:focus {
 /* Shared responsive CMS controls. Tables become labelled records on phones. */
 html { -webkit-text-size-adjust: 100%; }
 .mgmt-sidebar { overflow-y: auto; }
-.mgmt-card, .settings-section, .form-grid > *, .media-list article > * { min-width: 0; }
+.mgmt-card, .settings-section, .form-grid > * { min-width: 0; }
 h1, h2, p, strong, small, label, td { overflow-wrap: anywhere; }
 input, select, textarea { min-width: 0; max-width: 100%; }
 input[type=checkbox], input[type=radio] { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--blue); }
@@ -1052,7 +1051,6 @@ input[type=checkbox], input[type=radio] { width: 22px; height: 22px; min-height:
   .mgmt-sidebar nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); overflow: visible; }
   .mgmt-sidebar nav a { white-space: normal; border-radius: var(--radius-control); min-height: 44px; }
   input, select, textarea { font-size: 16px; }
-  .media-list article { align-items: stretch; flex-direction: column; }
   .media-actions, .file-replace { max-width: 100%; }
   .form-actions { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0 calc(12px + env(safe-area-inset-bottom,0px)); z-index: 2; border-top: 1px solid var(--line); }
   .table-wrap { margin-inline: 0; padding-inline: 0; }
@@ -1074,7 +1072,6 @@ input[type=checkbox], input[type=radio] { width: 22px; height: 22px; min-height:
   .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .link-editor { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 16px; margin-top: 12px; }
-.media-list article { align-items: flex-start; }
 .media-actions { align-items: flex-start; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .section-help a { color: var(--blue); text-decoration: underline; }
@@ -1149,9 +1146,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   border-radius: var(--radius-card);
 }
 .mgmt-sidebar nav a, .pagination a, .status-select { border-radius: var(--radius-control); }
-.mgmt-topbar { gap: 16px; }
-.mgmt-topbar > div { flex: 1; }
-.mgmt-topbar > .theme-toggle { flex: 0 0 44px; }
+.mgmt-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: clamp(8px, 2vw, 16px);
+}
+.mgmt-topbar > div { min-width: 0; overflow-wrap: anywhere; }
+.mgmt-topbar > form { margin: 0; }
 .login-card-header > .theme-toggle { flex: 0 0 44px; }
 
 .category-image-editor { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 14px; }
@@ -1269,9 +1270,6 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .mgmt-sidebar { overflow: hidden; }
   .mgmt-sidebar nav { display: flex; grid-template-columns: none; overflow-x: auto; padding-bottom: 4px; }
   .mgmt-sidebar nav a { flex: 0 0 auto; white-space: nowrap; border-radius: 999px; }
-  .mgmt-topbar { flex-flow: row wrap; align-items: center; }
-  .mgmt-topbar > div { flex: 1 0 100%; }
-  .mgmt-topbar > form { margin-left: auto; }
   .mgmt-topbar > form .ghost-button { width: auto; }
   .card-header > .primary-button, .toolbar-actions > .primary-button, .toolbar-actions > .ghost-button { width: 100%; }
   .row-actions .primary-button, .row-actions .ghost-button { width: auto; }
@@ -1386,7 +1384,7 @@ textarea { padding: 9px 11px; }
 .page-editor-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .mgmt-shell,
   .mgmt-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
   .mgmt-sidebar { padding: 12px 14px; }
@@ -1579,7 +1577,7 @@ textarea { padding: 9px 11px; }
 
 @media (max-width: 1100px) {
   .mgmt-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mgmt-sidebar {
@@ -1631,18 +1629,6 @@ textarea { padding: 9px 11px; }
 
   .mgmt-main {
     padding: 14px 12px 24px;
-  }
-
-  .mgmt-topbar {
-    gap: 12px;
-  }
-
-  .mgmt-topbar > div {
-    flex-basis: calc(100% - 112px);
-  }
-
-  .mgmt-topbar > form {
-    margin-left: 0;
   }
 
   .mgmt-topbar > form .ghost-button {
@@ -2052,7 +2038,7 @@ body.management-modal-open {
 }
 .media-picker-dialog { overscroll-behavior: contain; }
 .sidebar-collapsed .mgmt-nav .nav-group summary > .nav-icon { display: block; }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .mgmt-sidebar .management-menu-toggle {
     min-height: 44px;
     margin: 0;
@@ -2071,6 +2057,8 @@ body.management-modal-open {
   .sidebar-collapsed .mgmt-nav summary { justify-content: flex-start; }
   .sidebar-collapsed .mgmt-nav a, .sidebar-collapsed .mgmt-nav summary { padding-inline: 10px; }
   .sidebar-collapsed .mgmt-nav .nav-badge { position: static; margin: 0; }
+}
+@media (max-width: 900px) {
   .mgmt-main :is(.primary-button, .ghost-button, .row-actions a, .row-actions button, .pagination a),
   .media-picker-dialog :is(.primary-button, .ghost-button) { min-height: 44px; }
   .mgmt-main :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
@@ -2123,13 +2111,42 @@ body.management-modal-open {
 .variant-dialog :is(.card-header, .variant-product-option) { overflow-wrap: anywhere; }
 .seo-reset { justify-self: start; }
 .media-library .media-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   align-items: start;
 }
-.media-library .media-list > article { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.media-library .media-list > article {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
 .media-library .media-list > article[hidden] { display: none; }
-.media-library .media-list .current-image-preview { width: 100%; height: 150px; object-fit: contain; }
+.media-summary {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.media-summary::-webkit-details-marker { display: none; }
+.media-summary:hover { background: var(--section); }
+.media-summary > :is(img, .media-summary-icon) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--section);
+}
+.media-summary [data-library-title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-summary-chevron { width: 18px; height: 18px; }
+.media-library details[open] .media-summary-chevron { transform: rotate(180deg); }
+.media-details { padding: 8px; border-top: 1px solid var(--line); }
+.media-library .media-details .current-image-preview { width: 100%; height: 130px; object-fit: contain; }
+.company-legal-address { grid-column: 1 / -1; }
 
 .draft-bar {
   display: flex;
@@ -2158,7 +2175,7 @@ body.management-modal-open {
   display: grid;
   gap: .4rem;
 }
-.management-option, .media-list article {
+.management-option {
   display: flex;
   align-items: center;
   gap: .65rem;
@@ -2187,7 +2204,6 @@ body.management-modal-open {
 .variant-product-option .variant-order-input { min-width: 0; display: grid; gap: .2rem; }
 .variant-order-input input { width: 100%; }
 .management-option[hidden], [data-management-options] [hidden] { display: none; }
-.media-list article { align-items: flex-start; }
 [data-library-item][hidden] { display: none; }
 [data-customer-prices] .mgmt-table td { overflow-wrap: anywhere; }
 [data-customer-prices] .mgmt-table input[inputmode="decimal"] { width: min(100%, 9rem); }

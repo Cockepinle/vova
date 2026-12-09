@@ -42,13 +42,13 @@
       </details>
       <div class="cart-summary-actions">
         <button class="cart-checkout" type="button">Оформить заказ</button>
-        <button class="cart-invoice" type="button">Запросить счёт</button>
+        {% if invoice_checkout_available %}<button class="cart-invoice" type="button">Запросить счёт</button>{% endif %}
       </div>
     </footer>
   </div>
 </aside>
 
-<aside class="checkout-drawer" aria-hidden="true">
+<aside class="checkout-drawer" aria-hidden="true" data-checkout-owner="{{ account_user.pk|default:'guest' }}">
   <div class="drawer-backdrop"></div>
   <form class="checkout-panel" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
     {% csrf_token %}
@@ -71,8 +71,8 @@
         <input name="email" value="{{ checkout_initial.email }}" required type="email" placeholder="info@company.ru">
       </label>
       <label>
-        <span>Компания</span>
-        <input name="company" value="{{ checkout_initial.company }}" placeholder="ООО «Компания»">
+        <span data-checkout-company-label>Компания</span>
+        <input name="company" value="{{ checkout_initial.company }}" maxlength="180" autocomplete="organization" placeholder="ООО «Компания»">
       </label>
       <label class="full">
         <span>Комментарий</span>
@@ -85,7 +85,24 @@
       </label>
       <fieldset class="checkout-payment full">
         <legend>Способ оплаты *</legend>
-        {% for method in payment_methods %}<label class="payment-option{% if method.kind != 'invoice' or method.code != 'invoice' or not method.is_active %} is-unavailable{% endif %}"><input type="radio" name="payment_method" value="{{ method.code }}" {% if method.kind == 'invoice' and method.code == 'invoice' and method.is_active %}required checked{% else %}disabled{% endif %}><span><strong>{{ method.name }}</strong>{% if method.kind == 'online' or method.code == 'online' %}<small>Скоро будет доступно</small>{% elif method.kind == 'invoice' and method.code == 'invoice' and method.is_active %}<small>Менеджер подготовит и отправит счёт.</small>{% else %}<small>Скоро будет доступно</small>{% endif %}</span></label>{% empty %}<p>Нет доступных способов оплаты.</p>{% endfor %}
+        {% for method in payment_methods %}
+          <label class="payment-option">
+            <input type="radio" name="payment_method" value="{{ method.code }}" required>
+            <span>
+              <strong>{{ method.checkout_label }}</strong>
+              {% if method.code == 'invoice' %}
+                <small>Оплата по счету для юридических лиц. После оформления заказа менеджер свяжется с вами и направит счет на оплату.</small>
+              {% else %}
+                <small>Оплата наличными курьеру при получении заказа</small>
+              {% endif %}
+            </span>
+          </label>
+        {% empty %}<p>Нет доступных способов оплаты.</p>{% endfor %}
+      </fieldset>
+      <fieldset class="checkout-invoice-fields full" data-invoice-fields hidden disabled>
+        <legend>Реквизиты для счёта</legend>
+        <label><span>ИНН *</span><input name="company_inn" value="{{ checkout_initial.company_inn }}" inputmode="numeric" pattern="[0-9]{10}|[0-9]{12}" maxlength="12" required></label>
+        <label><span>КПП</span><input name="company_kpp" value="{{ checkout_initial.company_kpp }}" maxlength="30"></label>
       </fieldset>
     </div>
     <fieldset class="checkout-payment full">

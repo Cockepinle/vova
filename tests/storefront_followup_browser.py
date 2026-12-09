@@ -78,14 +78,22 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             self.assertFalse(slot.locator("[id], .js-cart-open").count())
             self.assertTrue(slot.evaluate("el => el.previousElementSibling.tagName === 'MAIN'"))
             hero = desktop.locator(".hero")
-            carousel = desktop.locator("[data-quick-categories]")
-            self.assertTrue(carousel.evaluate("el => el.parentElement.id === 'catalog' && el.nextElementSibling.matches('.category-grid')"))
-            link = carousel.get_by_role("link").first
+            grid = desktop.locator("#catalog .category-grid")
+            expect(desktop.locator("[data-quick-categories]")).to_have_count(0)
+            expect(grid.get_by_role("link")).to_have_count(len(self.categories))
+            link = grid.get_by_role("link").first
             expect(link).to_have_text(self.categories[0].name)
-            for width, height in ((1280, 720), (1366, 768), (1440, 900), (1920, 1080), (820, 1180), (390, 844)):
+            for width, height in ((1920, 1080), (1440, 900), (1280, 720), (1024, 768), (768, 1024), (390, 844), (360, 800)):
                 with self.subTest(width=width, height=height):
                     desktop.set_viewport_size({"width": width, "height": height})
                     self.assertLessEqual(desktop.evaluate("document.documentElement.scrollWidth"), width)
+                    tiles = grid.locator(".category-card-media").evaluate_all(
+                        "tiles => tiles.map(tile => [tile.offsetTop, tile.offsetWidth, tile.offsetHeight])"
+                    )
+                    self.assertTrue(all(w == h for _, w, h in tiles), tiles)
+                    first_row_size = sum(top == tiles[0][0] for top, _, _ in tiles)
+                    self.assertGreaterEqual(first_row_size, 2 if width < 481 else 4)
+                    self.assertLessEqual(first_row_size, 3 if width < 481 else 8)
                     desktop_copy = slot.get_by_text("Информация для широкого экрана")
                     if width < 768:
                         expect(desktop_copy).to_be_hidden()
@@ -106,10 +114,6 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
                 login.get_by_role("button", name="Войти").click()
             self.assertTrue(auth.value.ok)
             desktop.wait_for_function("window.isAuthenticated")
-            carousel.get_by_role("button", name="Следующие категории").click()
-            desktop.wait_for_function("document.querySelector('.quick-category-list').scrollLeft > 50")
-            carousel.get_by_role("button", name="Предыдущие категории").click()
-            desktop.wait_for_function("document.querySelector('.quick-category-list').scrollLeft < 2")
             link.click()
             self.assertIn(f"category={self.categories[0].slug}", desktop.url)
             expect(desktop.get_by_role("heading", name=self.categories[0].name)).to_be_visible()
@@ -118,19 +122,9 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
                                       color_scheme="dark")
             mobile.on("pageerror", lambda error: errors.append(str(error)))
             mobile.goto(self.live_server_url + self.home)
-            expect(mobile.get_by_role("button", name="Следующие категории")).to_be_hidden()
-            strip = mobile.locator(".quick-category-list")
-            strip.scroll_into_view_if_needed()
-            bounds = strip.bounding_box()
-            cdp = mobile.context.new_cdp_session(mobile)
-            x, y = bounds["x"] + bounds["width"] - 30, bounds["y"] + bounds["height"] / 2
-            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
-            for offset in (30, 60, 110, 150, 195):
-                cdp.send("Input.dispatchTouchEvent", {
-                    "type": "touchMove", "touchPoints": [{"x": x - offset, "y": y}],
-                })
-            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-            mobile.wait_for_function("document.querySelector('.quick-category-list').scrollLeft > 50")
+            mobile_grid = mobile.locator("#catalog .category-grid")
+            expect(mobile_grid.get_by_role("link")).to_have_count(len(self.categories))
+            expect(mobile_grid.locator(".category-placeholder").first).to_be_visible()
             self.assertLessEqual(mobile.evaluate("document.documentElement.scrollWidth"), 390)
             self.assertEqual(errors, [])
             browser.close()
@@ -153,12 +147,10 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
                 with self.subTest(width=width):
                     page = browser.new_page(viewport={"width": width, "height": 844}, has_touch=width < 720)
                     page.goto(self.live_server_url + self.home)
-                    category_thumbnail = page.locator("#catalog .quick-category-list img").first
-                    category_thumbnail.scroll_into_view_if_needed()
-                    expect(category_thumbnail).to_have_attribute("src", "/media/categories/original.png")
-                    page.wait_for_function("(img) => img.complete && img.naturalWidth > 0", arg=category_thumbnail.element_handle())
                     category_card = page.locator("#catalog .category-grid img").first
                     category_card.scroll_into_view_if_needed()
+                    expect(category_card).to_have_attribute("src", "/media/categories/original.png")
+                    expect(category_card).to_have_css("object-fit", "contain")
                     page.wait_for_function("(img) => img.complete && img.naturalWidth > 0", arg=category_card.element_handle())
                     page.goto(self.live_server_url + reverse("product_detail", args=[original.slug]))
                     photo = page.locator("[data-detail-main-image]")
@@ -296,6 +288,7 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             browser.close()
 
     def test_checkout_keeps_fields_on_error_and_closes_once_on_success(self):
+        PaymentMethod.objects.get_or_create(code="cash", defaults={"name": "Оплата курьеру наличными", "kind": PaymentMethod.KIND_CASH})
         PaymentMethod.objects.get_or_create(code="invoice", defaults={"name": "Получить счёт", "kind": PaymentMethod.KIND_INVOICE})
         DeliveryMethod.objects.get_or_create(code="pickup", defaults={"name": "Самовывоз", "kind": DeliveryMethod.KIND_PICKUP})
         customer = get_user_model().objects.create_user("checkout-browser", email="buyer@example.test")
@@ -320,6 +313,13 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             for name, value in (("full_name", "Покупатель"), ("phone", "+79990000000"),
                                 ("email", customer.email), ("comment", "Сохранить этот комментарий")):
                 form.locator(f'[name="{name}"]').fill(value)
+            payment = form.locator('input[name="payment_method"]')
+            expect(payment).to_have_count(2)
+            expect(form.get_by_text("Безналичный расчет (Юр. лицо)")).to_be_visible()
+            expect(form.get_by_text("Оплата курьеру наличными")).to_be_visible()
+            self.assertFalse(payment.nth(0).is_checked() or payment.nth(1).is_checked())
+            self.assertFalse(form.evaluate("form => form.checkValidity()"))
+            form.get_by_label("Оплата курьеру наличными").check()
             submit = form.get_by_role("button", name="Отправить заказ")
             page.route("**/cart/checkout/", lambda route: route.fulfill(
                 status=400, json={"error": "Проверьте параметры заказа"},
@@ -345,7 +345,55 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             browser.close()
         order = Order.objects.get(user=customer)
         self.assertEqual(order.items.get().quantity, 15000)
+        self.assertEqual(order.payment_method.code, "cash")
+        self.assertEqual(order.payment_status, Order.PAYMENT_PENDING)
 
+
+    def test_customer_edits_profile_and_cancels_without_saving(self):
+        customer = get_user_model().objects.create_user("profile@example.test", "profile@example.test")
+        self.client.force_login(customer)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + self.home)
+            opener = page.locator(".mobile-actions .js-account-open")
+            opener.click()
+            drawer = page.locator("#account-drawer")
+            edit = drawer.get_by_role("button", name="Редактировать данные")
+            edit.click()
+            form = drawer.locator(".account-form-profile")
+            expect(form.locator('[name="email"]')).to_have_value(customer.email)
+            form.locator('[name="name"]').fill("Отменённое имя")
+            form.get_by_role("button", name="Отмена").click()
+            expect(form).to_be_hidden()
+            edit.click()
+            expect(form.locator('[name="name"]')).to_have_value("")
+            form.locator('[name="name"]').fill("Иван Иванов")
+            form.locator('[name="phone"]').fill("не телефон")
+            save = form.get_by_role("button", name="Сохранить")
+            save.click()
+            expect(drawer.locator(".account-message")).to_contain_text("корректный номер")
+            expect(form.locator('[name="name"]')).to_have_value("Иван Иванов")
+            form.locator('[name="phone"]').fill("+79990000000")
+            form.locator('[name="company"]').fill("Тестовая компания")
+            save.click()
+            expect(drawer.locator(".account-message")).to_have_text("Данные профиля сохранены.")
+            expect(drawer.locator('[data-profile-value="name"]')).to_have_text("Иван Иванов")
+            expect(form).to_be_hidden()
+            page.reload()
+            opener.click()
+            expect(drawer.locator('[data-profile-value="company"]')).to_contain_text("Тестовая компания")
+            self.assertEqual(errors, [])
+            browser.close()
+        customer.refresh_from_db()
+        self.assertEqual(customer.get_full_name(), "Иван Иванов")
 
     def test_home_banner_editor_draft_preview_and_publication(self):
         staff = get_user_model().objects.create_superuser("browser-home-editor")

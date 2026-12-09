@@ -70,6 +70,7 @@ def clear_user_cart(user):
 
 def get_cart_context(request):
     cart = cart_payload(request)
+    payment_methods = list(PaymentMethod.checkout_options())
     return {
         "cart_items": cart["items"],
         "cart_quantities": {item["id"]: item["quantity"] for item in cart["items"]},
@@ -79,7 +80,8 @@ def get_cart_context(request):
         "cart_weight_kg": cart["total_weight_kg"],
         "cart_volume_m3": cart["total_volume_m3"],
         "checkout_initial": get_checkout_initial(request),
-        "payment_methods": PaymentMethod.objects.all(),
+        "payment_methods": payment_methods,
+        "invoice_checkout_available": any(method.code == PaymentMethod.KIND_INVOICE for method in payment_methods),
         "delivery_methods": DeliveryMethod.objects.all(),
     }
 
@@ -130,15 +132,17 @@ def locked_checkout_snapshot(request):
 
 def get_checkout_initial(request):
     if not request.user.is_authenticated:
-        return {"full_name": "", "phone": "", "email": "", "company": ""}
+        return dict.fromkeys(("full_name", "phone", "email", "company", "company_inn", "company_kpp"), "")
 
     profile = getattr(request.user, "customer_profile", None)
 
     return {
-        "full_name": request.user.get_full_name(),
+        "full_name": (profile.contact_person if profile else "") or request.user.get_full_name(),
         "phone": profile.phone if profile else "",
         "email": request.user.email,
         "company": profile.company if profile else "",
+        "company_inn": profile.inn if profile else "",
+        "company_kpp": profile.kpp if profile else "",
     }
 
 def merge_session_cart_to_user(request, user):

@@ -219,6 +219,27 @@ class SiteAuditTests(TestCase):
             delete_unreferenced_file('logo.png', storage)
             self.assertFalse(storage.exists('logo.png'))
 
+    def test_company_legal_address_is_optional_and_editable(self):
+        self.client.force_login(get_user_model().objects.create_superuser("legal-address-admin"))
+        settings = SiteSettings.get_solo()
+        management_url = reverse("management_settings")
+        contacts_url = reverse("contacts")
+        self.assertContains(self.client.get(management_url), "Юридический адрес")
+        self.assertNotContains(self.client.get(contacts_url), "Юридический адрес:")
+        for address in ("Москва, ул. Тестовая, д. 1", "Москва, ул. Тестовая, д. 2", ""):
+            with self.subTest(address=address):
+                payload = {**self._settings_payload(settings), "company_legal_address": address}
+                response = self.client.post(management_url, payload)
+                self.assertEqual(response.status_code, 302)
+                settings.refresh_from_db()
+                self.assertEqual(settings.company_legal_address, address)
+                self.assertContains(self.client.get(contacts_url), settings.company_inn)
+                if address:
+                    self.assertContains(self.client.get(management_url), address)
+                    self.assertContains(self.client.get(contacts_url), f"Юридический адрес: {address}")
+                else:
+                    self.assertNotContains(self.client.get(contacts_url), "Юридический адрес:")
+
     @staticmethod
     def _settings_payload(settings):
         form = SiteSettingsForm(instance=settings)

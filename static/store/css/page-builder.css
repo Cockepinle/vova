@@ -5,7 +5,7 @@
   width: min(1120px, 100%);
   margin: 0 auto;
   padding: 24px;
-  overflow: hidden;
+  container-type: inline-size;
   overflow-wrap: anywhere;
 }
 
@@ -14,6 +14,15 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.builder-public-page .builder-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: clamp(12px, 2cqi, 24px);
+}
+
+.builder-public-page .builder-columns > * { min-width: 0; }
 
 .builder-public-page .builder-placeholder {
   display: grid;

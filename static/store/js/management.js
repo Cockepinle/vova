@@ -170,7 +170,7 @@ if (managementShell && sidebarToggle) {
 const menuToggle = document.querySelector("[data-management-menu-toggle]");
 if (managementShell && menuToggle) {
   const navigation = document.getElementById(menuToggle.getAttribute("aria-controls"));
-  const compact = matchMedia("(max-width: 900px)");
+  const compact = matchMedia("(max-width: 1100px)");
   const setOpen = (open, restoreFocus = false) => {
     navigation.hidden = compact.matches && !open;
     menuToggle.setAttribute("aria-expanded", String(open));

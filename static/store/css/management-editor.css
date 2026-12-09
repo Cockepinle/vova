@@ -85,6 +85,7 @@ body:has([data-embedded-editor]) .mgmt-main { padding: 12px; }
   .management-editor { width: calc(100% - 6px); height: calc(100dvh - 6px); border-radius: 8px; }
   .management-editor > :is(header, footer) { padding-inline: 6px; }
   .management-editor > footer { flex-wrap: wrap; }
+  .management-editor header > :first-child { min-width: 0; }
   .management-editor footer .toolbar-actions { gap: 4px; }
   .management-editor footer button { min-height: 38px; padding-inline: 6px; font-size: .82rem; }
 }

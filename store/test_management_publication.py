@@ -82,10 +82,14 @@ class PublicationTests(TestCase):
             option = f'name="{field}" value="{record.code}"'
             self.set_visibility(kind, record, "hide", "hidden")
             self.assertFalse(record.is_active)
-            self.assertContains(self.guest.get(reverse("home")), f"{option} disabled")
+            if kind == "payment":
+                self.assertNotContains(self.guest.get(reverse("home")), option)
+            else:
+                self.assertContains(self.guest.get(reverse("home")), f"{option} disabled")
             self.set_visibility(kind, record, "show", "published")
             self.assertTrue(record.is_active)
-            self.assertContains(self.guest.get(reverse("home")), f"{option} required checked")
+            expected = f"{option} required" if kind == "payment" else f"{option} required checked"
+            self.assertContains(self.guest.get(reverse("home")), expected)
 
     def test_errors_and_legal_permission(self):
         legal = PageContent.objects.get(page="privacy")

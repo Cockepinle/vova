@@ -142,6 +142,8 @@ def serialize_order(order, include_items=False):
             "phone": order.phone,
             "email": order.email,
             "company": order.company,
+            "company_inn": order.company_inn,
+            "company_kpp": order.company_kpp,
             "user_id": str(order.user_id),
             "user_email": order.user.email or order.user.username,
         },

@@ -42,7 +42,7 @@
       </section>
     {% endif %}
 
-    <section class="mgmt-card"><div class="card-header"><h2>Платежи</h2>{% if order.payment_method and order.payment_method.kind == 'invoice' and order.payments.exists %}<form data-management-operation data-warn-unsaved class="toolbar-actions" method="post">{% csrf_token %}<select name="payment_status">{% for value,label in payment_status_choices %}<option value="{{ value }}" {% if order.payment_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="primary-button" type="submit">Сохранить оплату</button></form>{% endif %}</div>{% for payment in order.payments.all %}<div class="order-info-grid"><p><span>Дата</span><strong>{{ payment.created_at|date:"d.m.Y H:i" }}</strong></p><p><span>Сумма</span><strong>{{ payment.amount }} {{ payment.currency }}</strong></p><p><span>Статус</span><strong>{{ payment.get_status_display }}</strong></p><p><span>Провайдер</span><strong>{{ payment.provider_code|default:"—" }}</strong></p></div>{% empty %}<p class="muted">Записей об оплате нет.</p>{% endfor %}</section>
+    <section class="mgmt-card"><div class="card-header"><h2>Платежи</h2>{% if order.payment_method and order.payment_method.allows_manual_status and order.payments.exists %}<form data-management-operation data-warn-unsaved class="toolbar-actions" method="post">{% csrf_token %}<select name="payment_status">{% for value,label in payment_status_choices %}<option value="{{ value }}" {% if order.payment_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="primary-button" type="submit">Сохранить оплату</button></form>{% endif %}</div>{% for payment in order.payments.all %}<div class="order-info-grid"><p><span>Дата</span><strong>{{ payment.created_at|date:"d.m.Y H:i" }}</strong></p><p><span>Сумма</span><strong>{{ payment.amount }} {{ payment.currency }}</strong></p><p><span>Статус</span><strong>{{ payment.get_status_display }}</strong></p><p><span>Провайдер</span><strong>{{ payment.provider_code|default:"—" }}</strong></p></div>{% empty %}<p class="muted">Записей об оплате нет.</p>{% endfor %}</section>
 
     <section class="mgmt-card">
       <h2>Данные клиента</h2>
@@ -51,6 +51,8 @@
         <p><span>Телефон</span><strong>{{ order.phone }}</strong></p>
         <p><span>Email</span><strong>{{ order.email }}</strong></p>
         <p><span>Компания</span><strong>{{ order.company|default:"—" }}</strong></p>
+        {% if order.company_inn %}<p><span>ИНН</span><strong>{{ order.company_inn }}</strong></p>{% endif %}
+        {% if order.company_kpp %}<p><span>КПП</span><strong>{{ order.company_kpp }}</strong></p>{% endif %}
         <p><span>Аккаунт</span><strong>{{ order.user.email|default:order.user.username }}</strong></p>
       </div>
     </section>

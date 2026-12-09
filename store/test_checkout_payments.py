@@ -53,7 +53,10 @@ class CheckoutPaymentTests(TestCase):
         CartItem.objects.create(user=self.customer, product=self.product, quantity=2)
 
     def payload(self, method="invoice"):
-        return {"full_name": "Покупатель", "phone": "+79990000000", "email": self.customer.email, "payment_method": method}
+        details = {"full_name": "Покупатель", "phone": "+79990000000", "email": self.customer.email, "payment_method": method}
+        if method == "invoice":
+            details.update(company="ООО Тест", company_inn="7701234567", company_kpp="770101001")
+        return details
 
     def post_checkout(self, method="invoice"):
         return self.client.post(reverse("checkout_order"), json.dumps(self.payload(method)), content_type="application/json")
@@ -85,7 +88,13 @@ class CheckoutPaymentTests(TestCase):
         self.assertEqual(order.total_weight_kg, Decimal("5.000"))
         self.assertEqual(order.total_volume_m3, Decimal("0.120"))
         self.assertEqual(order.payment_method, self.invoice)
-        self.assertEqual(order.payment_method_name, "Получить счёт")
+        self.assertEqual(order.payment_method_name, "Безналичный расчет (Юр. лицо)")
+        self.assertEqual((order.company, order.company_inn, order.company_kpp), ("ООО Тест", "7701234567", "770101001"))
+        self.assertEqual(response.json()["payment_url"], "")
+        self.assertEqual(
+            response.json()["message"],
+            "Ваш заказ успешно оформлен. Менеджер свяжется с вами для выставления счета на оплату.",
+        )
         self.assertEqual(order.payment_status, Order.PAYMENT_PENDING)
         self.assertEqual(order.status, Order.STATUS_AWAITING_INVOICE)
         self.assertEqual(Order.objects.filter(user=self.customer).count(), 1)
@@ -94,6 +103,98 @@ class CheckoutPaymentTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.total, Decimal("251.00"))
         self.assertEqual(order.total_weight_kg, Decimal("5.000"))
+
+    def test_cash_checkout_and_replay_preserve_unpaid_status(self):
+        draft_id = self.start_checkout("cash").json()["checkout_order_id"]
+        payload = {
+            **self.payload("cash"), "checkout_order_id": draft_id,
+            "company_inn": "7701234567", "company_kpp": "770101001",
+        }
+        with patch("store.notifications.notify_manager") as notify:
+            for _ in range(2):
+                response = self.client.post(reverse("checkout_order"), payload, content_type="application/json")
+                self.assertEqual(response.status_code, 200, response.content)
+        order = self.customer.orders.get()
+        self.assertEqual(order.payment_method.code, "cash")
+        self.assertEqual((order.company_inn, order.company_kpp), ("", ""))
+        self.assertEqual(order.payment_method_name, "Оплата курьеру наличными")
+        self.assertEqual(order.status, Order.STATUS_NEW)
+        self.assertEqual(order.payment_status, Order.PAYMENT_PENDING)
+        self.assertEqual(order.payments.get().status, Order.PAYMENT_PENDING)
+        notify.assert_called_once()
+        self.assertIn(order.payment_method_name, notify.call_args.args[1])
+        self.assertContains(self.client.get(reverse("home")), order.payment_method_name)
+        manager = get_user_model().objects.create_superuser("cash-manager")
+        self.client.force_login(manager)
+        self.assertContains(self.client.get(reverse("management_order_detail", args=[order.pk])), order.payment_method_name)
+
+    def test_checkout_rejects_missing_inactive_and_unapproved_payment_methods(self):
+        PaymentMethod.objects.filter(code="cash").update(is_active=False)
+        PaymentMethod.objects.filter(code="online").update(is_active=True)
+        for method in ("", "cash", "online", "unknown"):
+            with self.subTest(method=method):
+                self.assertEqual(self.post_checkout(method).status_code, 400)
+        self.assertFalse(self.customer.orders.exists())
+        self.assertTrue(CartItem.objects.filter(user=self.customer).exists())
+
+    def test_order_with_historical_payment_method_keeps_original_label(self):
+        order = Order.objects.create(user=self.customer, payment_method=self.online, payment_method_name="Старый способ")
+        self.assertContains(self.client.get(reverse("home")), "Старый способ")
+        self.assertEqual(
+            self.client.get(reverse("account_order_detail", args=[order.pk])).json()["order"]["payment_method_label"],
+            "Старый способ",
+        )
+
+    def test_invoice_uses_profile_initials_and_freezes_confirmed_requisites(self):
+        CustomerProfile.objects.filter(user=self.customer).update(
+            contact_person="Контактное лицо", company="Компания из профиля", phone="+79990001122",
+            inn="0000123456", kpp="000012345",
+        )
+        initial = self.client.get(reverse("home")).context["checkout_initial"]
+        self.assertEqual(initial["full_name"], "Контактное лицо")
+        self.assertEqual(initial["phone"], "+79990001122")
+        self.assertEqual(initial["email"], self.customer.email)
+        self.assertEqual(initial["company"], "Компания из профиля")
+        self.assertEqual(initial["company_inn"], "0000123456")
+        self.assertEqual(initial["company_kpp"], "000012345")
+
+        payload = {**initial, "payment_method": "invoice", "company": "Компания для счёта",
+                   "company_inn": "0012345678", "company_kpp": "012345678"}
+        with patch("store.notifications.notify_manager") as notify:
+            response = self.client.post(reverse("checkout_order"), payload, content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        order = self.customer.orders.get()
+        self.assertIn("ИНН: 0012345678", notify.call_args.args[1])
+        CustomerProfile.objects.filter(user=self.customer).update(company="Изменённая компания", inn="1000000000", kpp="")
+        order.refresh_from_db()
+        self.assertEqual((order.company, order.company_inn, order.company_kpp),
+                         ("Компания для счёта", "0012345678", "012345678"))
+        self.assertContains(self.client.get(reverse("home")), order.payment_method_name)
+        manager = get_user_model().objects.create_superuser("invoice-details-manager")
+        self.client.force_login(manager)
+        details = self.client.get(reverse("management_order_detail", args=[order.pk]))
+        for value in (order.company, order.company_inn, order.company_kpp, order.full_name, self.product.name):
+            self.assertContains(details, value)
+        self.assertNotContains(details, "Изменённая компания")
+        self.assertEqual(order.payment_status, Order.PAYMENT_PENDING)
+        self.client.post(reverse("management_order_detail", args=[order.pk]), {"payment_status": Order.PAYMENT_PAID})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PAYMENT_PAID)
+        self.assertEqual(order.payments.get().status, Order.PAYMENT_PAID)
+
+    def test_invoice_checks_required_requisites_and_accepts_empty_kpp(self):
+        endpoint = reverse("checkout_order")
+        for updates in ({"company": ""}, {"company_inn": ""}, {"company_inn": "12x"},
+                        {"company_inn": [7701234567]}, {"company_kpp": "x" * 31}):
+            with self.subTest(updates=updates):
+                response = self.client.post(endpoint, {**self.payload(), **updates}, content_type="application/json")
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertFalse(self.customer.orders.exists())
+        self.assertTrue(CartItem.objects.filter(user=self.customer).exists())
+        payload = {**self.payload(), "company_kpp": ""}
+        response = self.client.post(endpoint, payload, content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.customer.orders.get().company_kpp, "")
 
     def test_invoice_notifies_manager_separately_and_remains_visible_to_customer(self):
         with patch("store.notifications.notify_manager") as notify:
@@ -131,7 +232,11 @@ class CheckoutPaymentTests(TestCase):
         self.assertContains(response, "Самовывоз")
         self.assertContains(response, shop_settings.pickup_address)
         self.assertContains(response, 'value="pickup" required checked')
-        self.assertContains(response, 'value="online" disabled')
+        self.assertNotContains(response, 'name="payment_method" value="online"')
+        self.assertContains(response, 'name="payment_method" value="cash" required')
+        self.assertContains(response, 'name="payment_method" value="invoice" required')
+        self.assertContains(response, "Оплата курьеру наличными")
+        self.assertContains(response, "Безналичный расчет (Юр. лицо)")
 
     def test_pickup_uses_shop_setting_instead_of_carrier(self):
         settings = SiteSettings.get_solo()

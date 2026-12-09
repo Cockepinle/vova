@@ -1,11 +1,14 @@
 from django.views.decorators.cache import never_cache
 
+from ..checkout_forms import InvoiceDetailsForm
+
 from .common import CartItem, DeliveryMethod, JsonResponse, Order, Payment, PaymentMethod, PaymentProviderError, User, auth_required_payload, cart_payload
-from .common import clear_cart_storage, create_order_payment, csrf_exempt, current_checkout_order, get_checkout_initial, get_product, get_session_cart, is_valid_quantity, json, locked_checkout_snapshot, normalize_quantity
-from .common import notify_manager_safely, process_webhook, refresh_delivery_handoff, replace_order_snapshot, require_GET, require_POST, reverse, save_session_cart, set_order_delivery, transaction
+from .common import clear_cart_storage, csrf_exempt, current_checkout_order, get_checkout_initial, get_product, get_session_cart, is_valid_quantity, json, locked_checkout_snapshot, normalize_quantity
+from .common import notify_manager_safely, process_webhook, refresh_delivery_handoff, replace_order_snapshot, require_GET, require_POST, save_session_cart, set_order_delivery, transaction
 from .common import uuid4
 
 MAX_CART_QUANTITY = 2_147_483_647
+INVOICE_ACCEPTED_MESSAGE = "Ваш заказ успешно оформлен. Менеджер свяжется с вами для выставления счета на оплату."
 
 
 def cart_quantity(payload, *, default=None, minimum=0):
@@ -96,18 +99,17 @@ def start_checkout(request):
     try:
         payload = json.loads(request.body.decode("utf-8") or "{}")
     except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
         return JsonResponse({"error": "Некорректные данные"}, status=400)
-    payment_method = PaymentMethod.objects.filter(
-        code=payload.get("payment_method") or "invoice",
-        kind=PaymentMethod.KIND_INVOICE,
-        is_active=True,
-    ).first()
+    payment_code = payload.get("payment_method")
+    payment_method = PaymentMethod.checkout_options().filter(code=payment_code).first() if payment_code else None
     delivery_method = DeliveryMethod.objects.filter(
         code=payload.get("delivery_method") or "pickup",
         kind=DeliveryMethod.KIND_PICKUP,
         is_active=True,
     ).first()
-    if not payment_method:
+    if payment_code and not payment_method:
         return JsonResponse({"error": "Выберите способ оплаты"}, status=400)
     if not delivery_method:
         return JsonResponse({"error": "Выберите способ доставки"}, status=400)
@@ -147,7 +149,7 @@ def start_checkout(request):
     order.stored_total_weight_kg = snapshot["weight"]
     order.stored_total_volume_m3 = snapshot["volume"]
     order.payment_method = payment_method
-    order.payment_method_name = payment_method.name
+    order.payment_method_name = payment_method.checkout_label if payment_method else ""
     set_order_delivery(order, delivery_method, str(payload.get("delivery_address") or "").strip())
     order.payment_status = Order.PAYMENT_PENDING
     order.save()
@@ -167,6 +169,11 @@ def checkout_order(request):
     try:
         payload = json.loads(request.body.decode("utf-8") or "{}")
     except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict) or any(
+        not isinstance(payload.get(field, ""), str)
+        for field in ("full_name", "phone", "email", "company", "comment", "payment_method")
+    ):
         return JsonResponse({"error": "Некорректные данные"}, status=400)
 
     full_name = (payload.get("full_name") or "").strip()
@@ -174,11 +181,7 @@ def checkout_order(request):
     email = (payload.get("email") or "").strip().lower()
     company = (payload.get("company") or "").strip()
     comment = (payload.get("comment") or "").strip()
-    payment_method = PaymentMethod.objects.filter(
-        code=payload.get("payment_method") or "invoice",
-        kind=PaymentMethod.KIND_INVOICE,
-        is_active=True,
-    ).first()
+    payment_method = PaymentMethod.checkout_options().filter(code=payload.get("payment_method")).first()
     delivery_method = DeliveryMethod.objects.filter(
         code=payload.get("delivery_method") or "pickup",
         kind=DeliveryMethod.KIND_PICKUP,
@@ -198,6 +201,7 @@ def checkout_order(request):
             pk=checkout_order_id,
             user=request.user,
             status__in=[
+                Order.STATUS_NEW,
                 Order.STATUS_PENDING_PAYMENT,
                 Order.STATUS_AWAITING_INVOICE,
                 Order.STATUS_INVOICED,
@@ -207,10 +211,11 @@ def checkout_order(request):
             ],
         ).first()
         if existing_order:
-            payment = existing_order.payments.filter(status=Order.PAYMENT_PENDING).first()
+            existing_invoice = existing_order.payment_method and existing_order.payment_method.kind == PaymentMethod.KIND_INVOICE
+            payment = None if existing_invoice else existing_order.payments.filter(status=Order.PAYMENT_PENDING).first()
             return JsonResponse({
                 "ok": True,
-                "message": f"Заказ {existing_order.number} уже оформлен.",
+                "message": INVOICE_ACCEPTED_MESSAGE if existing_invoice else f"Заказ {existing_order.number} уже оформлен.",
                 "order_number": existing_order.number,
                 "payment_url": payment.payment_url if payment else "",
                 "payment_status": existing_order.payment_status,
@@ -218,6 +223,18 @@ def checkout_order(request):
                 "delivery_data": existing_order.delivery_provider_data,
                 "cart": cart_payload(request),
             })
+
+    invoice = payment_method.kind == PaymentMethod.KIND_INVOICE
+    company_inn = company_kpp = ""
+    if invoice:
+        if any(not isinstance(payload.get(field, ""), str) for field in ("company_inn", "company_kpp")):
+            return JsonResponse({"error": "Проверьте реквизиты организации."}, status=400)
+        requisites = InvoiceDetailsForm(payload)
+        if not requisites.is_valid():
+            return JsonResponse({"error": " ".join(errors[0] for errors in requisites.errors.values())}, status=400)
+        company = requisites.cleaned_data["company"]
+        company_inn = requisites.cleaned_data["company_inn"]
+        company_kpp = requisites.cleaned_data["company_kpp"]
 
     snapshot = locked_checkout_snapshot(request)
     invalid_quantities = [
@@ -245,37 +262,33 @@ def checkout_order(request):
     order.phone = phone
     order.email = email
     order.company = company
+    order.company_inn = company_inn
+    order.company_kpp = company_kpp
     order.comment = comment
     order.total = snapshot["total"]
     order.stored_total_weight_kg = snapshot["weight"]
     order.stored_total_volume_m3 = snapshot["volume"]
     order.payment_method = payment_method
-    order.payment_method_name = payment_method.name
+    order.payment_method_name = payment_method.checkout_label
     set_order_delivery(order, delivery_method, str(payload.get("delivery_address") or "").strip())
     order.payment_status = Order.PAYMENT_PENDING
-    order.status = Order.STATUS_PENDING_PAYMENT if payment_method.kind == PaymentMethod.KIND_ONLINE else Order.STATUS_AWAITING_INVOICE
+    order.status = Order.STATUS_AWAITING_INVOICE if invoice else Order.STATUS_NEW
     order.save()
     replace_order_snapshot(order, snapshot)
     refresh_delivery_handoff(order)
     cart_items = [item for _product, item in snapshot["rows"]]
 
-    payment_url = ""
-    payment_message = ""
-    if payment_method.kind == PaymentMethod.KIND_ONLINE:
-        payment, payment_message = create_order_payment(order, request.build_absolute_uri(reverse("home")))
-        payment_url = payment.payment_url
-    else:
-        Payment.objects.create(
-            order=order, payment_method=payment_method, provider_code=payment_method.provider_code,
-            idempotency_key=uuid4().hex, amount=order.total, status=Order.PAYMENT_PENDING,
-        )
+    Payment.objects.create(
+        order=order, payment_method=payment_method, provider_code=payment_method.provider_code,
+        idempotency_key=uuid4().hex, amount=order.total, status=Order.PAYMENT_PENDING,
+    )
 
     order_lines = "\n".join(
         f"- {item['name']} × {item['quantity']} {item['unit']} (мин. {item['product']['min_quantity']} {item['unit']}) — {item['line_total']} ₽"
         for item in cart_items
     )
     notify_manager_safely(
-        (f"Клиент запросил счёт: {order.number}" if payment_method.kind == PaymentMethod.KIND_INVOICE else f"Новый заказ {order.number}"),
+        (f"Клиент запросил счёт: {order.number}" if invoice else f"Новый заказ {order.number}"),
         "\n".join(
             [
                 f"Номер заказа: {order.number}",
@@ -283,6 +296,8 @@ def checkout_order(request):
                 f"Телефон: {phone}",
                 f"Email: {email}",
                 f"Компания: {company or 'не указана'}",
+                *([f"ИНН: {company_inn}"] if company_inn else []),
+                *([f"КПП: {company_kpp}"] if company_kpp else []),
                 f"Итого: {order.total} ₽",
                 f"Вес: {order.total_weight_kg} кг",
                 f"Объём: {order.total_volume_m3} м³",
@@ -304,9 +319,9 @@ def checkout_order(request):
     return JsonResponse(
         {
             "ok": True,
-            "message": (f"Заказ {order.number} создан. {payment_message}" if payment_message else f"Заказ {order.number} принят. Менеджер свяжется с вами."),
+            "message": INVOICE_ACCEPTED_MESSAGE if invoice else f"Заказ {order.number} принят. Менеджер свяжется с вами.",
             "order_number": order.number,
-            "payment_url": payment_url,
+            "payment_url": "",
             "payment_status": order.payment_status,
             "delivery_url": order.delivery_handoff_url,
             "delivery_data": order.delivery_provider_data,

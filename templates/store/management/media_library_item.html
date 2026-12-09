@@ -1,39 +1,53 @@
 {% load static %}
       <article data-library-item data-file-name="{{ row.item.filename }}">
-        <div>
-          {% if row.item.is_image %}
-            <img class="current-image-preview" src="{% if row.url %}{{ row.url }}{% else %}{% static 'store/images/no-photo.svg' %}{% endif %}"
-                 alt="{% if row.missing %}Изображение недоступно{% else %}{{ row.item.alt|default:row.item.title }}{% endif %}" data-media-fallback loading="lazy">
-          {% elif row.url and row.item.is_video %}
-            <video class="current-image-preview" controls preload="metadata" src="{{ row.url }}"></video>
-          {% endif %}
-          <h3 data-library-title><a class="record-link" data-workspace-editor href="{% url 'management_media_replace' row.item.id %}">{{ row.item.title }}</a></h3>
-          <small>{{ row.item.filename }}</small>
-          <p class="muted">{{ row.item.get_media_type_display }} · загружен {{ row.item.created_at|date:"d.m.Y H:i" }}</p>
-          {% if row.item.description %}<p>{{ row.item.description }}</p>{% endif %}
-          {% if row.url %}
-            <a href="{{ row.url }}" target="_blank" rel="noopener">Открыть файл</a>
-            <button type="button" class="ghost-button" data-copy-url="{{ row.url }}">Копировать ссылку</button>
-          {% elif row.missing %}
-            <p class="muted">Файл недоступен. Можно загрузить замену.</p>
-          {% endif %}
-          {% if row.usage %}
-            <p class="media-used">Файл используется. Для удаления сначала уберите его из этих мест.</p>
-            <ul>{% for usage in row.usage %}<li>{{ usage }}</li>{% endfor %}</ul>
-          {% endif %}
-        </div>
-        <aside class="media-actions">
-          <a class="workspace-action" data-workspace-editor title="Редактировать файл" aria-label="Редактировать файл" href="{% url 'management_media_replace' row.item.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
-          {% if row.form.is_bound %}
-          <form class="mgmt-form" method="post" enctype="multipart/form-data" action="{% url 'management_media_replace' row.item.id %}">
-            {% csrf_token %}
-            {% include "store/management/media_edit_fields.html" with form=row.form %}
-            <button class="ghost-button" type="submit">Сохранить файл</button>
-          </form>
-          {% endif %}
-          <form data-workspace-action method="post" action="{% url 'management_media_delete' row.item.id %}" data-confirm="Удалить файл из медиатеки?">
-            {% csrf_token %}
-            <button class="workspace-action" type="submit" aria-label="Удалить файл" title="Удалить файл" {% if row.usage %}disabled{% endif %}>{% include "store/management/action_icon.html" with icon="delete" only %}</button>
-          </form>
-        </aside>
+        <details{% if row.form.is_bound %} open{% endif %}>
+          <summary class="media-summary">
+            {% if row.item.is_image %}
+              <img src="{% if row.url %}{{ row.url }}{% else %}{% static 'store/images/no-photo.svg' %}{% endif %}" alt="" data-media-fallback loading="lazy" decoding="async">
+            {% else %}
+              <span class="media-summary-icon">{% if row.item.is_video %}
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+              {% else %}
+                {% include "store/management/action_icon.html" with icon="details" only %}
+              {% endif %}</span>
+            {% endif %}
+            <span data-library-title title="{{ row.item.title }}">{{ row.item.title }}</span>
+            <svg class="nav-icon media-summary-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="media-details">
+            {% if row.item.is_image %}
+              <img class="current-image-preview" src="{% if row.url %}{{ row.url }}{% else %}{% static 'store/images/no-photo.svg' %}{% endif %}"
+                   alt="{% if row.missing %}Изображение недоступно{% else %}{{ row.item.alt|default:row.item.title }}{% endif %}" data-media-fallback loading="lazy">
+            {% elif row.url and row.item.is_video %}
+              <video class="current-image-preview" controls preload="metadata" src="{{ row.url }}"></video>
+            {% endif %}
+            <small>{{ row.item.filename }}</small>
+            <p class="muted">{{ row.item.get_media_type_display }} · загружен {{ row.item.created_at|date:"d.m.Y H:i" }}</p>
+            {% if row.item.description %}<p>{{ row.item.description }}</p>{% endif %}
+            {% if row.url %}
+              <a href="{{ row.url }}" target="_blank" rel="noopener">Открыть файл</a>
+              <button type="button" class="ghost-button" data-copy-url="{{ row.url }}">Копировать ссылку</button>
+            {% elif row.missing %}
+              <p class="muted">Файл недоступен. Можно загрузить замену.</p>
+            {% endif %}
+            {% if row.usage %}
+              <p class="media-used">Файл используется. Для удаления сначала уберите его из этих мест.</p>
+              <ul>{% for usage in row.usage %}<li>{{ usage }}</li>{% endfor %}</ul>
+            {% endif %}
+          <aside class="media-actions">
+            <a class="workspace-action" data-workspace-editor title="Редактировать файл" aria-label="Редактировать файл" href="{% url 'management_media_replace' row.item.id %}">{% include "store/management/action_icon.html" with icon="edit" only %}</a>
+            {% if row.form.is_bound %}
+            <form class="mgmt-form" method="post" enctype="multipart/form-data" action="{% url 'management_media_replace' row.item.id %}">
+              {% csrf_token %}
+              {% include "store/management/media_edit_fields.html" with form=row.form %}
+              <button class="ghost-button" type="submit">Сохранить файл</button>
+            </form>
+            {% endif %}
+            <form data-workspace-action method="post" action="{% url 'management_media_delete' row.item.id %}" data-confirm="Удалить файл из медиатеки?">
+              {% csrf_token %}
+              <button class="workspace-action" type="submit" aria-label="Удалить файл" title="Удалить файл" {% if row.usage %}disabled{% endif %}>{% include "store/management/action_icon.html" with icon="delete" only %}</button>
+            </form>
+          </aside>
+          </div>
+        </details>
       </article>

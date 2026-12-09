@@ -20,6 +20,7 @@ urlpatterns = [
     path("account/verify/", views.account_verify, name="account_verify"),
     path("account/password-reset/", views.account_password_reset_request, name="account_password_reset"),
     path("account/password-reset/confirm/", views.account_password_reset_confirm, name="account_password_reset_confirm"),
+    path("account/profile/", views.account_profile, name="account_profile"),
     path("account/logout/", views.account_logout, name="account_logout"),
     path("requests/create/", views.create_customer_request, name="create_customer_request"),
     path("documents/<slug:slug>/", views.document_page, name="document_page"),

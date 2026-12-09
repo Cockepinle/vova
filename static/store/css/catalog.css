@@ -844,6 +844,7 @@ body.modal-open {
 .catalog-search-desktop .catalog-search-suggestions { top: 58px; }
 .catalog-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
   min-height: 44px;
   align-items: center;
   gap: 8px;

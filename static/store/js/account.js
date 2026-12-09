@@ -24,8 +24,7 @@ function openAccountDrawer(message) {
   openStoreSideDrawer(drawer);
 
   if (messageBox && message) {
-    messageBox.textContent = message;
-    messageBox.hidden = false;
+    showAccountMessage(message);
   }
 }
 
@@ -220,16 +219,77 @@ function showVerificationStep(form, email, message) {
 }
 
 document.addEventListener("input", (event) => {
+  if (event.target.matches('.account-form-profile [name="email"]')) {
+    setProfileCode(event.target.form, false);
+  }
   const phoneInput = event.target.closest('input[name="phone"]');
 
-  if (!phoneInput) {
+  if (!phoneInput || phoneInput.form?.matches(".account-form-profile")) {
     return;
   }
 
   phoneInput.value = formatPhone(phoneInput.value);
 });
 
+function setProfileCode(form, required) {
+  form.querySelector("[data-profile-code]").hidden = !required;
+  form.elements.code.disabled = !required;
+  form.elements.code.required = required;
+  if (!required) form.elements.code.value = "";
+}
+
+function closeProfileForm(form) {
+  form.reset();
+  setProfileCode(form, false);
+  form.classList.remove("is-active");
+  const edit = document.querySelector(".account-profile-edit");
+  edit.setAttribute("aria-expanded", "false");
+  edit.focus();
+}
+
+async function submitProfile(form) {
+  const finish = startFormSubmission(form);
+  if (!finish) return;
+  const cancel = form.querySelector(".account-profile-cancel");
+  cancel.disabled = true;
+  try {
+    const response = await postJson(form.action, formDataToObject(form));
+    showAccountMessage(response.message);
+    if (response.verification_required) {
+      setProfileCode(form, true);
+      form.elements.code.focus();
+      return;
+    }
+    const profile = response.profile;
+    const checkout = document.querySelector(".checkout-panel");
+    for (const [field, value] of Object.entries(profile)) {
+      const input = form.elements[field];
+      const checkoutInput = checkout?.elements[field === "name" ? "full_name" : field];
+      if (checkoutInput) {
+        if (checkoutInput.value === checkoutInput.defaultValue) checkoutInput.value = value;
+        checkoutInput.defaultValue = value;
+      }
+      input.defaultValue = value;
+      const summary = document.querySelector('[data-profile-value="' + field + '"]');
+      const prefix = {company: "Компания: ", phone: "Телефон: "}[field];
+      summary.hidden = Boolean(prefix && !value);
+      summary.textContent = prefix && value ? prefix + value : field === "name" ? value || profile.email : value;
+    }
+    closeProfileForm(form);
+  } catch (error) {
+    showAccountMessage(error.message, true);
+  } finally {
+    cancel.disabled = false;
+    finish();
+  }
+}
+
 document.addEventListener("submit", async (event) => {
+  if (event.target.matches(".account-form-profile")) {
+    event.preventDefault();
+    await submitProfile(event.target);
+    return;
+  }
   const loginForm = event.target.closest(".account-form-login");
   const registerForm = event.target.closest(".account-form-register");
   const resetForm = event.target.closest(".account-form-reset");
@@ -345,6 +405,21 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("click", async (event) => {
+  const profileEdit = event.target.closest(".account-profile-edit");
+  const profileCancel = event.target.closest(".account-profile-cancel");
+  if (profileEdit || profileCancel) {
+    const form = document.querySelector(".account-form-profile");
+    document.querySelector(".account-message").hidden = true;
+    if (profileCancel || form.classList.contains("is-active")) {
+      if (form.getAttribute("aria-busy") !== "true") closeProfileForm(form);
+    } else {
+      form.classList.add("is-active");
+      profileEdit.setAttribute("aria-expanded", "true");
+      form.elements.name.focus();
+    }
+    return;
+  }
+
   const cookieButton = event.target.closest(".js-cookie-settings");
   const cookieClose = event.target.closest(".cookie-close, .cookie-backdrop");
   const cookieSaveAll = event.target.closest(".cookie-save-all");

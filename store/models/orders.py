@@ -11,7 +11,24 @@ from .catalog import Product
 class PaymentMethod(models.Model):
     KIND_INVOICE = "invoice"
     KIND_ONLINE = "online"
-    KIND_CHOICES = [(KIND_INVOICE, "Счёт"), (KIND_ONLINE, "Онлайн-оплата")]
+    KIND_CASH = "cash"
+    KIND_CHOICES = [(KIND_INVOICE, "Счёт"), (KIND_ONLINE, "Онлайн-оплата"), (KIND_CASH, "Наличными")]
+    CHECKOUT_LABELS = {
+        KIND_CASH: "Оплата курьеру наличными",
+        KIND_INVOICE: "Безналичный расчет (Юр. лицо)",
+    }
+
+    @classmethod
+    def checkout_options(cls):
+        return cls.objects.filter(code__in=cls.CHECKOUT_LABELS, kind=models.F("code"), is_active=True)
+
+    @property
+    def checkout_label(self):
+        return self.CHECKOUT_LABELS[self.code]
+
+    @property
+    def allows_manual_status(self):
+        return self.kind in {self.KIND_INVOICE, self.KIND_CASH}
 
     code = models.SlugField("Код", max_length=50, unique=True)
     name = models.CharField("Название", max_length=120)
@@ -101,6 +118,8 @@ class Order(models.Model):
     phone = models.CharField("Телефон", max_length=80)
     email = models.EmailField("Email")
     company = models.CharField("Компания", max_length=180, blank=True)
+    company_inn = models.CharField("ИНН покупателя", max_length=30, blank=True)
+    company_kpp = models.CharField("КПП покупателя", max_length=30, blank=True)
     comment = models.TextField("Комментарий", blank=True)
     total = models.DecimalField("Итого", max_digits=14, decimal_places=2, default=0)
     stored_total_weight_kg = models.DecimalField("Общий вес на момент заказа, кг", max_digits=18, decimal_places=3, null=True, blank=True)

@@ -88,7 +88,6 @@ def home(request):
     context = {
         "categories": categories,
         "hit_products": hit_products,
-        "quick_categories": [item for item in categories if item["parent_id"] is None],
         "stats": get_home_stats(settings),
     }
     apply_common_context(request, context)

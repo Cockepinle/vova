@@ -1631,7 +1631,7 @@ class CatalogFeaturesTests(TestCase):
     def test_checkout_uses_server_price_and_freezes_delivery_snapshot(self, notify):
         self.client.force_login(self.customer)
         self.post_json('add_to_cart', {'product_id': self.product.pk, 'quantity': 3, 'price': '0.01'})
-        response = self.post_json('checkout_order', {'full_name': 'Клиент', 'phone': '+79990000000', 'email': self.customer.email, 'total': '0.01'})
+        response = self.post_json('checkout_order', {'payment_method': 'invoice', 'company': 'ООО Тест', 'company_inn': '7701234567', 'full_name': 'Клиент', 'phone': '+79990000000', 'email': self.customer.email, 'total': '0.01'})
         self.assertEqual(response.status_code, 200, response.content)
         order = Order.objects.get(user=self.customer)
         item = order.items.get()
@@ -1664,7 +1664,7 @@ class CatalogFeaturesTests(TestCase):
         self.client.force_login(self.customer)
         with patch('store.views.common.OrderItem.objects.create', side_effect=RuntimeError('write failed')):
             with self.assertRaises(RuntimeError):
-                self.post_json('checkout_order', {'full_name': 'Клиент', 'phone': '+79990000000', 'email': self.customer.email})
+                self.post_json('checkout_order', {'payment_method': 'invoice', 'company': 'ООО Тест', 'company_inn': '7701234567', 'full_name': 'Клиент', 'phone': '+79990000000', 'email': self.customer.email})
         self.assertFalse(Order.objects.exists())
         self.assertTrue(CartItem.objects.filter(user=self.customer).exists())
         notify.assert_not_called()

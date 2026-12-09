@@ -1,5 +1,7 @@
-.catalog-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+.catalog-content .catalog-grid,
+.promotion-products .catalog-grid {
+  --catalog-card-min: 260px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(var(--catalog-card-min), 18vw, 280px)), 1fr));
   gap: clamp(12px, 1.65vw, 22px);
 }
 
@@ -291,8 +293,12 @@
   }
 }
 
+@media (max-width: 920px) {
+  .catalog-content .catalog-grid, .promotion-products .catalog-grid { --catalog-card-min: 200px; }
+}
+
 @media (max-width: 540px) {
-  .catalog-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); }
+  .catalog-content .catalog-grid, .promotion-products .catalog-grid { --catalog-card-min: 175px; }
 
   .product-detail-recommendation-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -120,7 +120,7 @@ def order_detail(request, order_id):
         if "payment_status" in request.POST:
             new_payment_status = request.POST.get("payment_status")
             payment = order.payments.first()
-            if order.payment_method and order.payment_method.kind == PaymentMethod.KIND_INVOICE and payment and new_payment_status in dict(Order.PAYMENT_STATUS_CHOICES):
+            if order.payment_method and order.payment_method.allows_manual_status and payment and new_payment_status in dict(Order.PAYMENT_STATUS_CHOICES):
                 apply_provider_result(payment, payment.external_id, new_payment_status)
                 messages.success(request, "Статус оплаты сохранён.")
                 return editor_saved(request, redirect("management_order_detail", order_id=order.pk))

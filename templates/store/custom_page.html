@@ -6,10 +6,10 @@
     {% include "store/partials/theme.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include "store/partials/seo.html" %}
-    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=47">
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=51">
     <link rel="stylesheet" href="{% static 'store/css/pages.css' %}?v=32">
-    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=61">
-    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=4">{% endif %}
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=64">
+    {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=5">{% endif %}
   </head>
   <body>
     {% include "store/partials/header.html" %}
@@ -29,8 +29,8 @@
     {% include "store/partials/user_drawers.html" %}
     {% include "store/partials/cookie_modal.html" %}
     <script>window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};</script>
-    <script src="{% static 'store/js/cart.js' %}?v=48"></script>
-    <script src="{% static 'store/js/account.js' %}?v=10"></script>
+    <script src="{% static 'store/js/cart.js' %}?v=50"></script>
+    <script src="{% static 'store/js/account.js' %}?v=11"></script>
     <script src="{% static 'store/js/favorites.js' %}?v=27"></script>
     {% include "store/partials/mobile_actions.html" %}
     <script src="{% static 'store/js/responsive.js' %}?v=49"></script>

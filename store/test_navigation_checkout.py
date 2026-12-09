@@ -36,7 +36,7 @@ class NavigationAndCheckoutTests(TestCase):
         CartItem.objects.create(user=customer, product=product, quantity=15000)
         draft = self.client.post(reverse("start_checkout"), {}, content_type="application/json").json()
         payload = {"full_name": "Покупатель", "phone": "+79990000000", "email": customer.email,
-                   "checkout_order_id": draft["checkout_order_id"]}
+                   "payment_method": "invoice", "company": "ООО Тест", "company_inn": "7701234567", "checkout_order_id": draft["checkout_order_id"]}
         checkout = reverse("checkout_order")
         invalid = self.client.post(checkout, {**payload, "phone": ""}, content_type="application/json")
         self.assertEqual(invalid.status_code, 400)

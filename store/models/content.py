@@ -93,6 +93,7 @@ class SiteSettings(models.Model):
     company_name = models.CharField("Компания", max_length=180, default="ООО «ПакЛайн»")
     company_inn = models.CharField("ИНН", max_length=30, default="7701234567")
     company_kpp = models.CharField("КПП", max_length=30, default="770101001")
+    company_legal_address = models.CharField("Юридический адрес", max_length=500, blank=True)
     header_phone = models.CharField("Телефон в шапке", max_length=80, blank=True)
     header_email = models.EmailField("Почта в шапке", blank=True)
     footer_company = models.CharField("Компания в подвале", max_length=180, default="ООО «ПакЛайн»")

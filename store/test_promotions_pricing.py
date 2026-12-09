@@ -89,7 +89,7 @@ class PromotionsPricingTests(TestCase):
         self.client.force_login(self.customer)
         response = self.client.post(reverse("checkout_order"), json.dumps({
             "full_name": "Иван Иванов", "phone": "+79990000000", "email": "buyer@example.test",
-            "price": "0.01", "weight_kg": "0", "volume_m3": "0",
+            "price": "0.01", "weight_kg": "0", "volume_m3": "0", "payment_method": "cash",
         }), content_type="application/json")
         self.assertEqual(response.status_code, 200)
         order = self.customer.orders.get()

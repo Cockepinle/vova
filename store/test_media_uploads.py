@@ -117,7 +117,12 @@ class MediaUploadTests(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertIn('data-file-name="original.png"', response.json()["html"])
-        self.assertContains(self.client.get(self.library_url), 'data-file-name="original.png"')
+        page = self.client.get(self.library_url)
+        self.assertContains(page, 'data-file-name="original.png"')
+        self.assertContains(page, '<summary class="media-summary">')
+        self.assertNotContains(page, "<details open>")
+        self.assertContains(page, "Копировать ссылку")
+        self.assertContains(page, "Редактировать файл")
 
     def test_rejects_svg_wrong_extension_corrupt_images_and_large_files(self):
         for upload in (

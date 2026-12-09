@@ -267,7 +267,7 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ["status", "payment_status", "payment_method", "delivery_method", "created_at"]
     list_editable = ["status"]
     search_fields = ["number", "full_name", "phone", "email", "company", "user__email", "user__username"]
-    readonly_fields = ["number", "user", "full_name", "phone", "email", "company", "comment", "total", "stored_total_weight_kg", "stored_total_volume_m3", "payment_method", "payment_method_name", "delivery_method", "delivery_method_name", "delivery_method_kind", "delivery_provider_code", "delivery_origin_address", "delivery_address", "delivery_handoff_url", "delivery_provider_data", "payment_status", "created_at", "updated_at"]
+    readonly_fields = ["number", "user", "full_name", "phone", "email", "company", "company_inn", "company_kpp", "comment", "total", "stored_total_weight_kg", "stored_total_volume_m3", "payment_method", "payment_method_name", "delivery_method", "delivery_method_name", "delivery_method_kind", "delivery_provider_code", "delivery_origin_address", "delivery_address", "delivery_handoff_url", "delivery_provider_data", "payment_status", "created_at", "updated_at"]
     inlines = [OrderItemInline, PaymentInline, OrderStatusHistoryInline]
     actions = ["export_xlsx"]
 

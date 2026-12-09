@@ -615,7 +615,7 @@ class SiteSettingsForm(ContentValidationMixin, forms.ModelForm):
     @property
     def groups(self):
         sections = [
-            ("Компания", ["site_name", "company_name", "company_inn", "company_kpp"]),
+            ("Компания", ["site_name", "company_name", "company_inn", "company_kpp", "company_legal_address"]),
             ("Логотип и оформление", ["logo_text", "logo_alt", "logo_media", "favicon_media"]),
             ("Показатели на главной", [f"stat_{index}_{part}" for index in range(1, 5) for part in ("value", "label")]),
             ("Общие контакты и доставка", ["contact_phone", "contact_email", "contact_email_b2b", "contact_address", "pickup_address", "contact_work_hours"]),
@@ -651,6 +651,7 @@ class SiteSettingsForm(ContentValidationMixin, forms.ModelForm):
             "company_name",
             "company_inn",
             "company_kpp",
+            "company_legal_address",
             "logo_image", "logo_alt",
             "header_phone", "header_email",
             "footer_privacy_label", "footer_privacy_url", "footer_offer_label", "footer_offer_url",
