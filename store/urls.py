@@ -7,7 +7,10 @@ from .cms.users import staff_form, staff_list
 
 
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", views.storefront, name="storefront"),
+    path("home/", views.home, name="home"),
+    path("account/", views.account, name="account"),
+    path("account/sign-in/", views.account_sign_in, name="account_sign_in"),
     path("robots.txt", views.robots_txt, name="robots_txt"),
     path("sitemap.xml", views.sitemap_xml, name="sitemap_xml"),
     path("products/<str:slug>/", views.catalog, name="product_detail"),
@@ -124,6 +127,5 @@ urlpatterns = [
     path("management/pages/<int:page_id>/builder/save/", cms_views.page_builder_save, name="management_page_builder_save"),
     path("management/pages/<int:page_id>/builder/restore/<int:revision_id>/", cms_views.page_builder_restore, name="management_page_builder_restore"),
     path("management/pages/<int:page_id>/delete/", cms_views.page_content_delete, name="management_page_delete"),
-    path("team/", views.team, name="team"),
     path("contacts/", views.contacts, name="contacts"),
 ]

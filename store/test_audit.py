@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.core.files.base import ContentFile
 from .cms_forms import SiteSettingsForm
-from .models import Category, Employee, Order, Product, SiteMedia, SiteSettings
+from .models import Category, Employee, Order, Product, SiteLink, SiteMedia, SiteSettings
 from .views import is_valid_quantity, normalize_quantity
 
 
@@ -38,9 +38,21 @@ class SiteAuditTests(TestCase):
         cls.employee = Employee.objects.create(name='Менеджер', role='Продажи')
 
     def test_public_pages_without_cms_records(self):
-        for url in ['/', '/catalog/', '/team/', '/contacts/', '/documents/privacy/', '/documents/offer/']:
+        for url in ['/', '/home/', '/catalog/', '/contacts/', '/documents/privacy/', '/documents/offer/']:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_removed_team_page_and_persisted_navigation_links(self):
+        config = SiteSettings.get_solo()
+        config.allow_indexing = True
+        config.save(update_fields=["allow_indexing"])
+        for location, url in (("header", "/team/"), ("footer", "/team?previous=1")):
+            SiteLink.objects.create(settings=config, location=location, label="Команда", url=url, is_visible=True)
+        self.assertEqual(self.client.get("/team/").status_code, 404)
+        for url in ("/", "/catalog/", "/sitemap.xml"):
+            self.assertNotContains(self.client.get(url), "/team")
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(reverse("management_employees")), self.employee.name)
 
     def test_management_requires_staff(self):
         self.assertEqual(self.client.get('/management/products/').status_code, 302)

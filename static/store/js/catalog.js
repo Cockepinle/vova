@@ -12,6 +12,40 @@ const modalImageFrame = document.querySelector(".modal-image-frame");
 const imageLightbox = document.querySelector(".image-lightbox");
 const imageLightboxImg = document.querySelector(".image-lightbox-img");
 const catalogGrid = document.querySelector(".catalog-grid");
+const catalogMore = document.querySelector("[data-catalog-more]");
+const catalogMoreStatus = document.querySelector("[data-catalog-more-status]");
+const catalogViewButtons = Array.from(document.querySelectorAll("button[data-catalog-view]"));
+const catalogViewKey = "store-catalog-view";
+
+function applyCatalogView(view) {
+  const valid = catalogViewButtons.some(button => button.dataset.catalogView === view);
+  catalogGrid.dataset.view = valid ? view : "standard";
+  catalogViewButtons.forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.catalogView === catalogGrid.dataset.view));
+  });
+}
+
+if (catalogGrid && catalogViewButtons.length) {
+  let savedView;
+  try {
+    savedView = localStorage.getItem(catalogViewKey);
+  } catch {
+    // Use standard tiles when browser storage is unavailable.
+  }
+  applyCatalogView(savedView);
+  catalogViewButtons.forEach(button => {
+    button.closest(".catalog-view-switcher").hidden = false;
+    button.addEventListener("click", () => {
+      applyCatalogView(button.dataset.catalogView);
+      try {
+        localStorage.setItem(catalogViewKey, catalogGrid.dataset.view);
+      } catch {
+        // The current selection still applies to this page.
+      }
+    });
+  });
+}
+
 const catalogTopline = document.querySelector(".catalog-topline");
 const catalogPageTitle = document.querySelector("[data-catalog-page-title]");
 const catalogSidebar = document.querySelector(".catalog-sidebar");
@@ -65,7 +99,7 @@ function escapeCatalogHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function catalogApiUrl(url) {
+function catalogApiUrl(url, page) {
   const target = new URL(url, window.location.origin);
   const apiUrl = new URL("/api/products/", window.location.origin);
 
@@ -76,6 +110,7 @@ function catalogApiUrl(url) {
   });
 
   apiUrl.searchParams.set("cards", "1");
+  apiUrl.searchParams.set("page", page);
   return apiUrl;
 }
 
@@ -181,19 +216,34 @@ function updateCatalogCategoryVisibility(url) {
 
 let catalogRequest;
 
-async function loadCatalogFromApi(url, pushState = true) {
+function updateCatalogMore(nextPage) {
+  if (!catalogMore) return;
+  catalogMore.dataset.nextPage = nextPage || "";
+  catalogMore.hidden = !nextPage;
+}
+
+catalogMore?.addEventListener("click", () => {
+  if (!catalogMore.disabled && catalogMore.dataset.nextPage) {
+    loadCatalogFromApi(window.location.href, false, Number(catalogMore.dataset.nextPage));
+  }
+});
+
+async function loadCatalogFromApi(url, pushState = true, page = 1) {
   if (!catalogGrid || !catalogTopline) {
     return;
   }
 
+  const append = page > 1;
   catalogRequest?.abort();
   const controller = new AbortController();
   catalogRequest = controller;
-  catalogGrid.classList.add("is-loading");
+  if (catalogMore) catalogMore.disabled = true;
+  if (catalogMoreStatus) catalogMoreStatus.hidden = true;
+  if (!append) catalogGrid.classList.add("is-loading");
   catalogGrid.setAttribute("aria-busy", "true");
 
   try {
-    const response = await fetch(catalogApiUrl(url), {
+    const response = await fetch(catalogApiUrl(url, page), {
       signal: controller.signal,
       headers: {
         "X-Requested-With": "XMLHttpRequest",
@@ -206,6 +256,11 @@ async function loadCatalogFromApi(url, pushState = true) {
     }
 
     if (controller.signal.aborted) return;
+    updateCatalogMore(payload.next_page);
+    if (append) {
+      catalogGrid.insertAdjacentHTML("beforeend", payload.cards_html);
+      return;
+    }
     catalogGrid.innerHTML = payload.cards_html;
     updateCatalogHeader(url, payload.count);
     if (payload.seo) {
@@ -233,9 +288,16 @@ async function loadCatalogFromApi(url, pushState = true) {
     }
   } catch (error) {
     if (controller.signal.aborted) return;
+    if (append) {
+      catalogMoreStatus.textContent = error.message || "Не удалось показать больше товаров. Попробуйте ещё раз.";
+      catalogMoreStatus.hidden = false;
+      return;
+    }
+    updateCatalogMore(null);
     catalogGrid.innerHTML = `<div class="catalog-empty"><h2>Не удалось загрузить товары</h2><p>${escapeCatalogHtml(error.message)}</p></div>`;
   } finally {
     if (catalogRequest === controller) {
+      if (catalogMore) catalogMore.disabled = false;
       catalogGrid.classList.remove("is-loading");
       catalogGrid.setAttribute("aria-busy", "false");
     }
@@ -435,6 +497,7 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-card-remove]")) return;
   const addButton = event.target.closest(".add-to-cart");
   const openButton = event.target.closest(".open-product");
+  const previewButton = event.target.closest(".catalog-preview-button");
   const card = event.target.closest(".catalog-card");
   const closeButton = event.target.closest(".modal-close, .modal-backdrop");
   const lightboxClose = event.target.closest(".image-lightbox-close");
@@ -488,6 +551,11 @@ document.addEventListener("click", (event) => {
 
   if (quantityInput) {
     event.stopPropagation();
+  }
+
+  if (previewButton && card) {
+    openProductModal(JSON.parse(card.dataset.product), previewButton);
+    return;
   }
 
   if (openButton) return;
@@ -732,7 +800,10 @@ function setModalImage(index) {
   });
 }
 
-function openProductModal(product) {
+let catalogPreviewTrigger = null;
+
+function openProductModal(product, trigger = null) {
+  catalogPreviewTrigger = trigger;
   window.renderProductMedia?.(product, modal.querySelector(".modal-info"));
   modalMainImage.src = product.image;
   modalMainImage.alt = product.name;
@@ -787,6 +858,7 @@ function openProductModal(product) {
   modal.classList.add("is-open");
   modal.setAttribute("aria-hidden", "false");
   document.body.classList.add("modal-open");
+  modal.querySelector(".modal-close")?.focus();
   if (!product.variant_picker_html && product.variants?.length > 1) {
     const current = product.variants.find(variant => variant.current);
     if (current?.data_url) {
@@ -810,9 +882,12 @@ function openProductModal(product) {
 }
 
 function closeProductModal() {
+  const restoreFocus = modal.classList.contains("is-open");
   modal.classList.remove("is-open");
   modal.setAttribute("aria-hidden", "true");
   document.body.classList.remove("modal-open");
+  if (restoreFocus) catalogPreviewTrigger?.focus();
+  catalogPreviewTrigger = null;
 }
 
 window.openProductDetails = openProductModal;

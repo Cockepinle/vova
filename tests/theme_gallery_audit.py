@@ -23,7 +23,7 @@ with sync_playwright() as p:
     for theme in ['light', 'dark']:
         if page.locator('html').get_attribute('data-theme') != theme:
             page.locator('.theme-toggle').click()
-        for path in ['/', '/catalog/', '/team/', '/contacts/', '/documents/privacy/', '/management/login/']:
+        for path in ['/', '/catalog/', '/contacts/', '/documents/privacy/', '/management/login/']:
             page.goto(BASE + path, wait_until='domcontentloaded')
             assert page.locator('html').get_attribute('data-theme') == theme
             for width in [320, 390, 720, 768, 1024, 1440]:

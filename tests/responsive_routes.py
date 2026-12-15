@@ -192,7 +192,8 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             "/", reverse("catalog_categories"), reverse("catalog"), reverse("catalog") + "?category=" + self.category.slug,
             reverse("catalog") + "?category=" + self.subcategory.slug,
             reverse("catalog") + "?q=Audit", reverse("product_detail", args=[self.product.slug]),
-            reverse("promotions"), reverse("promotion_detail", args=[self.promotion.pk]), reverse("team"), reverse("contacts"),
+            reverse("promotions"), reverse("promotion_detail", args=[self.promotion.pk]), reverse("contacts"),
+            reverse("home"), reverse("account_sign_in"),
             reverse("document_page", args=["privacy"]), reverse("document_page", args=["offer"]),
             reverse("custom_page", args=[self.page.slug]), reverse("management_login"), reverse("admin_login"),
         ]
@@ -236,7 +237,7 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             expect(contact.locator("a").last).to_have_attribute("href", "mailto:long-commercial-contact@pakline.example")
             assert not page.evaluate(LAYOUT), (width, page.evaluate(LAYOUT))
 
-        for route in ("home", "catalog", "team", "contacts", "promotions"):
+        for route in ("home", "catalog", "contacts", "promotions"):
             page.goto(self.live_server_url + reverse(route))
             for width in (320, 360, 375, 390, 414, 430):
                 page.set_viewport_size({"width": width, "height": 844})
@@ -346,15 +347,15 @@ class ResponsiveAudit(StaticLiveServerTestCase):
         expect(nav.locator("[data-mobile-cart-total]")).to_have_text("0 ₽")
         expect(favorite).to_be_visible()
         expect(nav.locator(".favorite-count")).to_have_text("1")
-        nav.locator(".js-account-open").click()
-        expect(page.locator(".account-drawer")).to_be_visible()
-        expect(nav.locator(".js-account-open")).to_have_attribute("aria-expanded", "true")
+        nav.locator(".account-link-control").click()
+        expect(page.locator(".account-page")).to_be_visible()
+        expect(nav.locator(".account-link-control")).to_have_attribute("aria-current", "page")
         expect(page.locator(".favorites-drawer")).to_be_hidden()
         self.capture(page, "mobile-profile")
         page.set_viewport_size({"width": 852, "height": 393})
         nav.locator(".js-cart-open").click()
         expect(page.locator(".cart-drawer")).to_be_visible()
-        expect(page.locator(".account-drawer")).to_be_hidden()
+        expect(page.locator(".account-page")).to_be_visible()
         nav.locator(".js-favorites-open").click()
         expect(favorite).to_be_visible()
 
@@ -478,7 +479,7 @@ class ResponsiveAudit(StaticLiveServerTestCase):
 
         page.set_viewport_size({"width": 360, "height": 800})
         page.locator(".mobile-actions .js-favorites-open").click()
-        expect(page.locator(".account-drawer")).to_have_attribute("aria-hidden", "false")
+        expect(page.locator(".account-page-sign-in")).to_be_visible()
         page.locator('.account-tab[data-tab="register"]').click()
         expect(page.locator(".account-form-register")).to_be_visible()
         page.locator('.account-tab[data-tab="login"]').click()
@@ -644,7 +645,7 @@ class ResponsiveAudit(StaticLiveServerTestCase):
         for _ in range(12):
             Order.objects.create(user=self.customer, email=self.customer.email, total=250)
         self.client.force_login(self.customer)
-        catalog = self.live_server_url + reverse("catalog")
+        catalog = self.live_server_url + reverse("catalog") + "?sort=name_desc"
 
         with sync_playwright() as playwright:
             engine = os.environ.get("PAKLINE_AUDIT_ENGINES", "chromium").split(",")[0]
@@ -661,13 +662,12 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             header = page.locator(".site-header")
             cart = page.locator(".cart-drawer")
             favorites = page.locator(".favorites-drawer")
-            profile = page.locator(".account-drawer")
             card = page.locator(f'.catalog-card[data-product-id="{self.product.pk}"]')
             header.locator(".js-cart-open").click()
 
             for width in (1024, 1280, 1440, 1920, 2560):
                 page.set_viewport_size({"width": width, "height": 800})
-                for panel, trigger in ((cart, ".js-cart-open"), (favorites, ".js-favorites-open"), (profile, ".js-account-open")):
+                for panel, trigger in ((cart, ".js-cart-open"), (favorites, ".js-favorites-open")):
                     header.locator(trigger).click()
                     expect(panel).to_have_attribute("aria-hidden", "false")
                     expect(panel.get_by_role("dialog")).to_have_attribute("aria-modal", "false")
@@ -692,7 +692,6 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             for panel, trigger, scroll_area in (
                 (cart, ".js-cart-open", ".cart-items"),
                 (favorites, ".js-favorites-open", ".favorite-items"),
-                (profile, ".js-account-open", ".account-panel"),
             ):
                 header.locator(trigger).click()
                 area = panel.locator(scroll_area)
@@ -703,7 +702,7 @@ class ResponsiveAudit(StaticLiveServerTestCase):
                 assert page.evaluate("window.scrollY") == offset
                 expect(panel.get_by_role("button", name="Закрыть", exact=True)).to_be_in_viewport()
 
-            profile.locator(".store-panel-switcher .js-cart-open").click()
+            favorites.locator(".store-panel-switcher .js-cart-open").click()
             card.locator(".add-to-cart").click()
             row = cart.locator(f'.cart-item[data-product-id="{self.product.pk}"]')
             expect(row).to_be_attached()
@@ -719,12 +718,15 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             expect(favorite).to_be_attached()
             favorite.locator(".favorite-remove").click()
             expect(favorite).to_have_count(0)
-            favorites.locator(".store-panel-switcher .js-account-open").click()
+            favorites.locator(".store-panel-switcher .account-link-control").click()
+            expect(page.locator(".account-page")).to_be_visible()
+            page.goto(catalog)
+            header.locator(".js-favorites-open").click()
 
             category = page.locator(f'.catalog-sidebar a[href*="category={self.category.slug}"]').first
             category.click()
             page.wait_for_url(re.compile(rf"[?&]category={self.category.slug}(?:&|$)"))
-            expect(profile).to_have_attribute("aria-hidden", "false")
+            expect(favorites).to_have_attribute("aria-hidden", "false")
             page.locator(".catalog-toolbar-row .catalog-filter-open").click()
             filters = page.locator("#catalog-mobile-filter-panel")
             expect(filters).to_have_attribute("aria-hidden", "false")
@@ -732,18 +734,18 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             filters.locator('[name="price_min"]').fill("120")
             filters.locator('button[type="submit"]').click()
             page.wait_for_url(re.compile(r"[?&]price_min=120(?:&|$)"))
-            expect(profile).to_have_attribute("aria-hidden", "false")
+            expect(favorites).to_have_attribute("aria-hidden", "false")
             search = page.locator('.catalog-search-desktop input[name="q"]')
             search.fill("Audit Box")
             search.press("Enter")
             page.wait_for_url(re.compile(r"[?&]q=Audit(?:\+|%20)Box(?:&|$)"))
-            expect(profile).to_have_attribute("aria-hidden", "false")
+            expect(favorites).to_have_attribute("aria-hidden", "false")
 
             page.evaluate("window.scrollTo(0, 420)")
             offset = page.evaluate("window.scrollY")
             assert offset > 0
-            profile.locator(".drawer-close").click()
-            expect(profile).to_have_attribute("aria-hidden", "true")
+            favorites.locator(".drawer-close").click()
+            expect(favorites).to_have_attribute("aria-hidden", "true")
             assert abs(page.evaluate("window.scrollY") - offset) <= 1
             assert not page.evaluate(LAYOUT)
             browser.close()
@@ -840,8 +842,8 @@ class ResponsiveAudit(StaticLiveServerTestCase):
             row.locator(".cart-remove").click()
             expect(cart.locator(".cart-empty-state")).to_be_visible()
             expect(cart.locator(".cart-panel-footer")).to_be_hidden()
-            nav.locator(".js-account-open").click()
-            expect(page.locator(".account-drawer")).to_be_visible()
+            nav.locator(".account-link-control").click()
+            expect(page.locator(".account-page")).to_be_visible()
             nav.locator(".js-favorites-open").click()
             expect(favorite).to_be_visible()
 

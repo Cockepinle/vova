@@ -1,0 +1,70 @@
+.account-page {
+  width: min(100% - 32px, 1160px);
+  margin: clamp(24px, 5vw, 56px) auto;
+  min-height: 48vh;
+  overflow-wrap: anywhere;
+}
+
+.account-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.account-page h1, .account-page h2 { margin: 0; }
+.account-page h1 { font-size: clamp(26px, 4vw, 40px); }
+.account-page h2 { font-size: 21px; margin-bottom: 16px; }
+
+.account-page-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.account-details, .account-page .account-orders, .account-sign-in {
+  margin: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.account-page .account-current {
+  margin: 0;
+  border-radius: var(--radius-control);
+}
+
+.account-page .account-message {
+  margin: 0 0 16px;
+  border-radius: var(--radius-control);
+}
+
+.account-details h3 { margin: 20px 0 4px; font-size: 15px; }
+.account-details [data-profile-value="legal_address"] { margin-top: 0; }
+.account-details .account-form { margin: 16px 0 0; padding: 0; }
+.account-details .account-profile-edit { margin-top: 8px; border-radius: var(--radius-control); }
+.account-logout {
+  padding: 8px 16px;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 750;
+}
+
+.account-logout:hover { border-color: var(--blue); color: var(--blue); }
+.account-page-sign-in { max-width: 520px; }
+.account-sign-in :is(.account-tabs, .account-form, .account-note) {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.account-sign-in .account-note { padding-inline: 12px; }
+
+@media (max-width: 760px) {
+  .account-page-layout { grid-template-columns: minmax(0, 1fr); }
+}

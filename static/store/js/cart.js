@@ -81,7 +81,7 @@ async function postStoreAction(url, payload) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
-    if (data?.auth_required) window.openAccountDrawer?.(data.error);
+    if (data?.auth_required) window.openStoreLogin?.(data.error);
     throw new Error(data?.error || "Не удалось выполнить действие");
   }
   return data;
@@ -527,7 +527,7 @@ document.addEventListener("click", (event) => {
     }
   }
 
-  const otherSection = event.target.closest(".mobile-actions .js-account-open, .mobile-actions .js-favorites-open");
+  const otherSection = event.target.closest(".mobile-actions .js-favorites-open");
   if (otherSection) otherSection.focus({preventScroll: true});
   if (event.target.closest(".cart-close") || (event.target === drawer && !matchMedia("(min-width: 721px)").matches)) {
     closeCartDrawer();
@@ -568,9 +568,9 @@ document.addEventListener("click", (event) => {
       return;
     }
 
-    if (!window.isAuthenticated && typeof window.openAccountDrawer === "function") {
+    if (!window.isAuthenticated && typeof window.openStoreLogin === "function") {
       sessionStorage.setItem("paklinePendingCheckout", "1");
-      window.openAccountDrawer("Войдите или зарегистрируйтесь, чтобы оформить заказ. Корзина сохранится.");
+      window.openStoreLogin("Войдите или зарегистрируйтесь, чтобы оформить заказ. Корзина сохранится.");
       return;
     }
 

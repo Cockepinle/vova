@@ -6,8 +6,8 @@
     <a class="open-product" href="{{ product.url }}" aria-label="Открыть карточку {{ product.name }}">
       <img src="{{ product.image }}" alt="{{ product.name }}" loading="lazy" decoding="async">
     </a>
-    {% include "store/partials/image_favorite.html" with product_id=product.id %}
   </div>
+    {% include "store/partials/image_favorite.html" with product_id=product.id %}
   <div class="catalog-card-info">
     <h2><a href="{{ product.url }}">{{ product.name }}</a></h2>
     {% if product.sku %}<span class="product-sku">Артикул {{ product.sku }}</span>{% endif %}
@@ -17,14 +17,29 @@
   <div class="catalog-card-buy">
     <div class="product-buy-row">
       <p class="price">{{ product.price }} ₽ <span>/ {{ product.unit }}</span></p>
+      <div class="catalog-card-quantity">
       <div class="quantity-control" aria-label="Количество">
         <button class="quantity-minus" type="button" aria-label="Уменьшить количество" {% if not product.can_purchase %}disabled{% endif %}>−</button>
         <input class="quantity-input" type="number" min="{{ product.min_quantity }}" step="{{ product.quantity_step }}" value="{{ cart_quantity|default:product.min_quantity }}" aria-label="Количество товара" {% if not product.can_purchase %}disabled{% endif %}>
         <button class="quantity-plus" type="button" aria-label="Увеличить количество" {% if not product.can_purchase %}disabled{% endif %}>+</button>
       </div>
+      {% if product.min_quantity > 1 or product.quantity_step > 1 %}
+        <small class="catalog-quantity-details">
+          {% if product.min_quantity > 1 %}Мин. {{ product.min_quantity }} {{ product.unit }}{% endif %}
+          {% if product.quantity_step > 1 %}<span>Шаг {{ product.quantity_step }} {{ product.unit }}</span>{% endif %}
+        </small>
+      {% endif %}
+      </div>
     </div>
     <div class="card-cart-actions"><button class="add-to-cart" type="button" {% if not product.can_purchase %}data-purchase-disabled disabled{% endif %}>{% if not product.can_purchase %}Нет в наличии{% elif cart_quantity %}В корзине{% else %}В корзину{% endif %}</button>{% include 'store/partials/card_cart_remove.html' with quantity=cart_quantity %}</div>
-    <a class="catalog-details-button" href="{{ product.url }}">Подробнее</a>
+    {% if quick_preview %}<div class="catalog-card-links">{% endif %}
+      <a class="catalog-details-button" href="{{ product.url }}">Подробнее</a>
+      {% if quick_preview %}
+        <button class="catalog-preview-button" type="button" aria-label="Быстрый просмотр" title="Быстрый просмотр" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+        </button>
+      </div>
+    {% endif %}
   </div>
 </article>
 {% endwith %}

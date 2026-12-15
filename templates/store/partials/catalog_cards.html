@@ -1,5 +1,5 @@
 {% for product in products %}
-  {% include "store/partials/catalog_card.html" %}
+  {% include "store/partials/catalog_card.html" with quick_preview=True %}
 {% empty %}
   <div class="catalog-empty">
     <h2>{% if search_query %}Ничего не найдено{% else %}В разделе пока нет товаров{% endif %}</h2>

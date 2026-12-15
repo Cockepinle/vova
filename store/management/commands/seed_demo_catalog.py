@@ -396,12 +396,6 @@ class Command(BaseCommand):
             "Демонстрационные размеры и цены. Подтвердите параметры, наличие "
             "и стоимость перед оформлением заказа."
         )
-        settings.team_hero_label = "Упаковка для бизнеса"
-        settings.team_hero_title = "Подбор коробок под вашу задачу"
-        settings.team_hero_subtitle = (
-            "Сравните типовые форматы и оставьте запрос, если нужен другой размер "
-            "или конструкция."
-        )
         settings.contacts_hero_title = "Запрос на картонные коробки"
         settings.contacts_form_title = "Запросить расчет оптового заказа"
         settings.contacts_b2b_title = "Оптовые заказы"
@@ -457,15 +451,6 @@ class Command(BaseCommand):
                 "b2b_title": "Оптовые заказы",
                 "seo_title": "Запрос на коробки оптом — PakLine",
                 "meta_description": "Оставьте запрос на расчет партии картонных коробок.",
-                "is_visible": True,
-            },
-            "team": {
-                "title": "Подбор коробок под вашу задачу",
-                "hero_label": "Упаковка для бизнеса",
-                "h1": "Подбор коробок под вашу задачу",
-                "subtitle": settings.team_hero_subtitle,
-                "seo_title": "Подбор картонных коробок — PakLine",
-                "meta_description": "Подберите формат картонной коробки для товара, отправления или хранения.",
                 "is_visible": True,
             },
         }

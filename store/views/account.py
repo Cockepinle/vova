@@ -1,17 +1,44 @@
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import make_password
-from django.db import IntegrityError
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import IntegrityError
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
 
 from ..account_forms import RegistrationDetailsForm
 from ..mail_throttle import limit_public_mail
+from ..services.site import apply_common_context
 
 from .common import CartItem, CustomerProfile, CustomerRequest, EmailVerificationCode, FavoriteItem, JsonResponse, Order, SiteSettings, User, auth_required_payload, authenticate
 
 from ..services.accounts import check_account_verification, consume_account_verification
 from .common import cart_payload, get_favorite_ids, get_object_or_404, get_product, get_store_products, get_store_products_queryset, json, login, logout
 from .common import merge_session_cart_to_user, normalize_quantity, notify_manager_safely, require_GET, require_POST, send_account_code, serialize_order, serialize_product, staff_member_required, transaction
+
+@never_cache
+@require_GET
+@login_required(login_url="account_sign_in")
+def account(request):
+    context = {
+        "show_footer_cta": False,
+        "account_orders": Order.objects.filter(user=request.user)
+        .select_related("payment_method", "delivery_method")
+        .prefetch_related("items")
+        .order_by("-created_at"),
+    }
+    return render(request, "store/account.html", apply_common_context(request, context))
+
+
+@never_cache
+@require_GET
+def account_sign_in(request):
+    if request.user.is_authenticated:
+        return redirect("account")
+    return render(request, "store/account.html", apply_common_context(request, {"show_footer_cta": False}))
+
 
 @require_POST
 def create_customer_request(request):
@@ -80,7 +107,7 @@ def account_login(request):
     CustomerProfile.objects.get_or_create(user=user)
     merge_session_cart_to_user(request, user)
 
-    return JsonResponse({"ok": True, "user": {"name": user.get_full_name() or user.username, "email": user.email}})
+    return JsonResponse({"ok": True, "redirect_url": reverse("account"), "user": {"name": user.get_full_name() or user.username, "email": user.email}})
 
 @require_POST
 @transaction.atomic
@@ -134,7 +161,7 @@ def account_order_detail(request, order_id):
 @require_POST
 def account_logout(request):
     logout(request)
-    return JsonResponse({"ok": True})
+    return JsonResponse({"ok": True, "redirect_url": reverse("storefront")})
 
 @require_POST
 @transaction.atomic
@@ -177,7 +204,7 @@ def account_verify(request):
     login(request, user)
     merge_session_cart_to_user(request, user)
 
-    return JsonResponse({"ok": True, "user": {"name": user.get_full_name() or user.username, "email": user.email}})
+    return JsonResponse({"ok": True, "redirect_url": reverse("account"), "user": {"name": user.get_full_name() or user.username, "email": user.email}})
 
 @require_POST
 @transaction.atomic
@@ -283,7 +310,7 @@ def account_password_reset_confirm(request):
     login(request, user)
     merge_session_cart_to_user(request, user)
 
-    return JsonResponse({"ok": True, "message": "Пароль изменён. Вы вошли в аккаунт."})
+    return JsonResponse({"ok": True, "redirect_url": reverse("account"), "message": "Пароль изменён. Вы вошли в аккаунт."})
 
 @staff_member_required(login_url="management_login")
 @require_GET
@@ -350,7 +377,7 @@ def account_profile(request):
         payload = None
     if not isinstance(payload, dict) or any(
         not isinstance(payload.get(field, ""), str)
-        for field in ("name", "email", "company", "phone", "code")
+        for field in ("name", "email", "company", "phone", "code", "legal_address")
     ):
         return JsonResponse({"error": "Некорректные данные"}, status=400)
 
@@ -359,6 +386,12 @@ def account_profile(request):
         return JsonResponse({"error": form.error_message()}, status=400)
     details = form.cleaned_data
     email = details["email"]
+    if "legal_address" in payload:
+        legal_address = payload["legal_address"].strip()
+        if len(legal_address) > CustomerProfile._meta.get_field("legal_address").max_length:
+            return JsonResponse({"error": "Юридический адрес должен содержать не более 500 символов."}, status=400)
+        details["legal_address"] = legal_address
+
     purpose = f"profile_email:{user.pk}"
     verification = None
     if email != user.email:
@@ -391,7 +424,11 @@ def account_profile(request):
     profile, _ = CustomerProfile.objects.get_or_create(user=user)
     profile.company = details["company"]
     profile.phone = details["phone"]
-    profile.save(update_fields=["company", "phone"])
+    profile_fields = ["company", "phone"]
+    if "legal_address" in details:
+        profile.legal_address = details["legal_address"]
+        profile_fields.append("legal_address")
+    profile.save(update_fields=profile_fields)
     if verification:
         consume_account_verification(verification, purpose)
 

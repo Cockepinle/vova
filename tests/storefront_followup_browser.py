@@ -73,7 +73,7 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             desktop.goto(self.live_server_url + self.home)
             slot = desktop.locator('[data-content-slot="supplemental"]')
             expect(slot).to_be_visible()
-            expect(desktop.locator("#account-drawer")).to_have_count(1)
+            expect(desktop.locator("#account-drawer")).to_have_count(0)
             expect(desktop.locator("#cart-drawer")).to_have_count(1)
             self.assertFalse(slot.locator("[id], .js-cart-open").count())
             self.assertTrue(slot.evaluate("el => el.previousElementSibling.tagName === 'MAIN'"))
@@ -106,14 +106,15 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
                         self.assertGreaterEqual(measured, 320)
                         self.assertLessEqual(measured, 380)
             desktop.set_viewport_size({"width": 1366, "height": 768})
-            desktop.locator(".site-header .js-account-open").click()
+            desktop.locator(".site-header .account-link-control").click()
             login = desktop.locator(".account-form-login")
             login.locator('[name="email"]').fill(email)
             login.locator('[name="password"]').fill("browser-login-password")
             with desktop.expect_response(lambda response: response.url.endswith("/account/login/")) as auth:
                 login.get_by_role("button", name="Войти").click()
             self.assertTrue(auth.value.ok)
-            desktop.wait_for_function("window.isAuthenticated")
+            expect(desktop).to_have_url(self.live_server_url + reverse("account"))
+            desktop.locator(".site-header .brand").click()
             link.click()
             self.assertIn(f"category={self.categories[0].slug}", desktop.url)
             expect(desktop.get_by_role("heading", name=self.categories[0].name)).to_be_visible()
@@ -349,6 +350,129 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(order.payment_status, Order.PAYMENT_PENDING)
 
 
+    def test_catalog_views_preserve_state_and_append_cards(self):
+        category = self.categories[0]
+        for index in range(70):
+            Product.objects.create(
+                name=f"Пакет {index:02} " + "сверхдлинноеназвание" * 12,
+                sku=f"VIEW-{index:02}", category=category, price=index + 10,
+                min_quantity=2, quantity_step=2, stock_quantity=100,
+                availability=Product.AVAILABILITY_IN_STOCK, status=Product.STATUS_PUBLISHED,
+                is_hit=True, description="Подходит для упаковки товаров.",
+            )
+        customer = get_user_model().objects.create_user("catalog-views@example.test")
+        self.client.force_login(customer)
+        catalog = self.live_server_url + reverse("catalog")
+        filtered = f"{catalog}?category={category.slug}&scope=category&q=VIEW&sort=price_asc&price_min=10"
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+            context.add_cookies([{
+                "url": self.live_server_url, "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            }])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(filtered)
+            grid = page.locator(".catalog-grid")
+            cards = grid.locator(".catalog-card")
+            first = cards.first
+            switcher = page.get_by_role("group", name="Вид каталога")
+            more = page.get_by_role("button", name="Показать еще")
+            expect(grid).to_have_attribute("data-view", "standard")
+            expect(cards).to_have_count(24)
+            more.click()
+            expect(cards).to_have_count(48)
+            page.reload()
+            expect(cards).to_have_count(24)
+            expect(first.locator(".product-sku")).to_contain_text("VIEW-00")
+            first.locator(".quantity-plus").click()
+            expect(first.locator(".quantity-input")).to_have_value("4")
+            first.locator(".favorite-button").click()
+            expect(first.locator(".favorite-button")).to_have_attribute("aria-pressed", "true")
+            page.evaluate("window.viewCheck = 37")
+
+            def columns():
+                return grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+
+            standard_columns = columns()
+            expect(switcher.get_by_role("button", name="Стандартные плитки")).to_have_attribute("aria-pressed", "true")
+            for mode, label, total in (("compact", "Маленькие плитки", 48), ("list", "Списком", 70)):
+                button = switcher.get_by_role("button", name=label)
+                expect(button).to_have_attribute("title", label)
+                button.click()
+                expect(button).to_have_attribute("aria-pressed", "true")
+                expect(grid).to_have_attribute("data-view", mode)
+                self.assertEqual(page.evaluate("window.viewCheck"), 37)
+                self.assertEqual(page.url, filtered)
+                if mode == "compact":
+                    self.assertGreater(columns(), standard_columns)
+                    expect(first.locator(".product-card-description")).to_be_hidden()
+                else:
+                    self.assertEqual(columns(), 1)
+                    expect(first.locator(".catalog-quantity-details")).to_contain_text("Шаг 2")
+                more.click()
+                expect(cards).to_have_count(total)
+                if mode == "compact":
+                    appended = cards.nth(24)
+                    appended.locator(".quantity-plus").click()
+                    expect(appended.locator(".quantity-input")).to_have_value("4")
+                    appended.locator(".add-to-cart").click()
+                    expect(appended.locator(".add-to-cart")).to_have_text("В корзине")
+                    appended.locator("[data-card-remove]").click()
+                    expect(appended.locator(".add-to-cart")).to_have_text("В корзину")
+                expect(first.locator(".quantity-input")).to_have_value("4")
+                expect(first.locator(".favorite-button")).to_have_attribute("aria-pressed", "true")
+
+            expect(more).to_be_hidden()
+            self.assertEqual(cards.evaluate_all("items => new Set(items.map(item => item.dataset.productId)).size"), 70)
+            last = cards.last
+            last.get_by_role("button", name="Быстрый просмотр").click()
+            expect(page.locator(".product-modal")).to_have_attribute("aria-hidden", "false")
+            page.keyboard.press("Escape")
+            last.locator(".quantity-plus").click()
+            expect(last.locator(".quantity-input")).to_have_value("4")
+            last.locator(".add-to-cart").click()
+            expect(last.locator(".add-to-cart")).to_have_text("В корзине")
+            expect(last.locator(".quantity-input")).to_have_value("4")
+            last.locator(".favorite-button").click()
+            expect(last.locator(".favorite-button")).to_have_attribute("aria-pressed", "true")
+            last.locator(".favorite-button").click()
+            expect(last.locator(".favorite-button")).to_have_attribute("aria-pressed", "false")
+
+            page.reload()
+            expect(grid).to_have_attribute("data-view", "list")
+            page.locator(".catalog-toolbar-sort select").select_option("price_desc")
+            expect(first.locator(".product-sku")).to_contain_text("VIEW-69")
+            expect(grid).to_have_attribute("data-view", "list")
+            page.goto(f"{catalog}?hits=1")
+            expect(grid).to_have_attribute("data-view", "list")
+            page.goto(f"{catalog}?category={self.categories[1].slug}")
+            expect(grid).to_have_attribute("data-view", "list")
+
+            page.goto(f"{catalog}?q=VIEW-00")
+            switcher.get_by_role("button", name="Маленькие плитки").click()
+            expect(cards).to_have_count(1)
+            self.assertLess(first.bounding_box()["width"], grid.bounding_box()["width"] / 2)
+
+            page.goto(filtered)
+            for width in (768, 390, 320):
+                page.set_viewport_size({"width": width, "height": 820})
+                for mode, label in (("standard", "Стандартные плитки"), ("compact", "Маленькие плитки"), ("list", "Списком")):
+                    switcher.get_by_role("button", name=label).click()
+                    expect(grid).to_have_attribute("data-view", mode)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                    cart = first.locator(".add-to-cart").bounding_box()
+                    quantity = first.locator(".quantity-control").bounding_box()
+                    self.assertTrue(quantity["x"] + quantity["width"] <= cart["x"] or
+                                    quantity["y"] + quantity["height"] <= cart["y"])
+            page.evaluate("localStorage.setItem('store-catalog-view', 'invalid')")
+            page.reload()
+            expect(grid).to_have_attribute("data-view", "standard")
+            self.assertEqual(errors, [])
+            browser.close()
+
     def test_customer_edits_profile_and_cancels_without_saving(self):
         customer = get_user_model().objects.create_user("profile@example.test", "profile@example.test")
         self.client.force_login(customer)
@@ -363,12 +487,12 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(self.live_server_url + self.home)
-            opener = page.locator(".mobile-actions .js-account-open")
+            opener = page.locator(".mobile-actions .account-link-control")
             opener.click()
-            drawer = page.locator("#account-drawer")
-            edit = drawer.get_by_role("button", name="Редактировать данные")
+            account = page.locator(".account-page")
+            edit = account.get_by_role("button", name="Редактировать данные")
             edit.click()
-            form = drawer.locator(".account-form-profile")
+            form = account.locator(".account-form-profile")
             expect(form.locator('[name="email"]')).to_have_value(customer.email)
             form.locator('[name="name"]').fill("Отменённое имя")
             form.get_by_role("button", name="Отмена").click()
@@ -379,17 +503,22 @@ class StorefrontFollowupBrowserTests(StaticLiveServerTestCase):
             form.locator('[name="phone"]').fill("не телефон")
             save = form.get_by_role("button", name="Сохранить")
             save.click()
-            expect(drawer.locator(".account-message")).to_contain_text("корректный номер")
+            expect(account.locator(".account-message")).to_contain_text("корректный номер")
             expect(form.locator('[name="name"]')).to_have_value("Иван Иванов")
             form.locator('[name="phone"]').fill("+79990000000")
             form.locator('[name="company"]').fill("Тестовая компания")
+            form.locator('[name="legal_address"]').fill("г. Москва, ул. Складская, 14")
             save.click()
-            expect(drawer.locator(".account-message")).to_have_text("Данные профиля сохранены.")
-            expect(drawer.locator('[data-profile-value="name"]')).to_have_text("Иван Иванов")
+            expect(account.locator(".account-message")).to_have_text("Данные профиля сохранены.")
+            expect(account.locator('[data-profile-value="name"]')).to_have_text("Иван Иванов")
             expect(form).to_be_hidden()
             page.reload()
-            opener.click()
-            expect(drawer.locator('[data-profile-value="company"]')).to_contain_text("Тестовая компания")
+            expect(account.locator('[data-profile-value="company"]')).to_contain_text("Тестовая компания")
+            expect(account.locator('[data-profile-value="legal_address"]')).to_have_text("г. Москва, ул. Складская, 14")
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+            account.get_by_role("button", name="Выйти").click()
+            expect(page).to_have_url(self.live_server_url + reverse("storefront"))
+            expect(page.locator(".hero")).to_be_visible()
             self.assertEqual(errors, [])
             browser.close()
         customer.refresh_from_db()

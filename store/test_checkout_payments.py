@@ -123,7 +123,7 @@ class CheckoutPaymentTests(TestCase):
         self.assertEqual(order.payments.get().status, Order.PAYMENT_PENDING)
         notify.assert_called_once()
         self.assertIn(order.payment_method_name, notify.call_args.args[1])
-        self.assertContains(self.client.get(reverse("home")), order.payment_method_name)
+        self.assertContains(self.client.get(reverse("account")), order.payment_method_name)
         manager = get_user_model().objects.create_superuser("cash-manager")
         self.client.force_login(manager)
         self.assertContains(self.client.get(reverse("management_order_detail", args=[order.pk])), order.payment_method_name)
@@ -139,7 +139,7 @@ class CheckoutPaymentTests(TestCase):
 
     def test_order_with_historical_payment_method_keeps_original_label(self):
         order = Order.objects.create(user=self.customer, payment_method=self.online, payment_method_name="Старый способ")
-        self.assertContains(self.client.get(reverse("home")), "Старый способ")
+        self.assertContains(self.client.get(reverse("account")), "Старый способ")
         self.assertEqual(
             self.client.get(reverse("account_order_detail", args=[order.pk])).json()["order"]["payment_method_label"],
             "Старый способ",
@@ -169,7 +169,7 @@ class CheckoutPaymentTests(TestCase):
         order.refresh_from_db()
         self.assertEqual((order.company, order.company_inn, order.company_kpp),
                          ("Компания для счёта", "0012345678", "012345678"))
-        self.assertContains(self.client.get(reverse("home")), order.payment_method_name)
+        self.assertContains(self.client.get(reverse("account")), order.payment_method_name)
         manager = get_user_model().objects.create_superuser("invoice-details-manager")
         self.client.force_login(manager)
         details = self.client.get(reverse("management_order_detail", args=[order.pk]))

@@ -13,22 +13,25 @@ function openStoreSideDrawer(drawer) {
   drawer.setAttribute("aria-hidden", "false");
 }
 
-function openAccountDrawer(message) {
-  const drawer = document.querySelector(".account-drawer");
-  const messageBox = document.querySelector(".account-message");
-
-  if (!drawer) {
-    return;
+function openStoreLogin(message) {
+  try {
+    if (message) sessionStorage.setItem("store-sign-in-message", message);
+  } catch {
+    // Sign-in remains available when storage is disabled.
   }
-
-  openStoreSideDrawer(drawer);
-
-  if (messageBox && message) {
-    showAccountMessage(message);
-  }
+  window.location.assign("/account/sign-in/");
 }
 
-window.openAccountDrawer = openAccountDrawer;
+if (document.querySelector(".account-page-sign-in")) {
+  let message;
+  try {
+    message = sessionStorage.getItem("store-sign-in-message");
+    sessionStorage.removeItem("store-sign-in-message");
+  } catch {
+    // There is no stored message to show.
+  }
+  if (message) showAccountMessage(message);
+}
 
 function resetRegisterVerification() {
   const registerForm = document.querySelector(".account-form-register");
@@ -273,7 +276,7 @@ async function submitProfile(form) {
       const summary = document.querySelector('[data-profile-value="' + field + '"]');
       const prefix = {company: "Компания: ", phone: "Телефон: "}[field];
       summary.hidden = Boolean(prefix && !value);
-      summary.textContent = prefix && value ? prefix + value : field === "name" ? value || profile.email : value;
+      summary.textContent = prefix && value ? prefix + value : field === "name" ? value || profile.email : field === "legal_address" ? value || "Не указан" : value;
     }
     closeProfileForm(form);
   } catch (error) {
@@ -314,8 +317,7 @@ document.addEventListener("submit", async (event) => {
         return;
       }
 
-      showAccountMessage(isVerification ? "Email подтверждён. Сейчас обновим страницу." : "Готово. Сейчас обновим страницу.");
-      window.location.reload();
+      window.location.assign(response.redirect_url);
     } catch (error) {
       showAccountMessage(error.message, true);
     } finally {
@@ -372,7 +374,7 @@ document.addEventListener("submit", async (event) => {
       }
 
       showAccountMessage(response.message || "Пароль изменён. Сейчас обновим страницу.");
-      window.location.reload();
+      window.location.assign(response.redirect_url);
     } catch (error) {
       showAccountMessage(error.message, true);
     } finally {
@@ -433,7 +435,6 @@ document.addEventListener("click", async (event) => {
     try {
       const payload = await postJson(`/account/orders/${repeatButton.dataset.orderId}/repeat/`, {});
       showAccountMessage(payload.message);
-      document.querySelector(".account-drawer .drawer-close")?.click();
       if (typeof window.applyRepeatedOrder === "function") window.applyRepeatedOrder(payload.cart);
     } catch (error) {
       showAccountMessage(error.message, true);
@@ -486,6 +487,13 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
-  await postJson("/account/logout/", {});
-  window.location.reload();
+  if (logoutButton.disabled) return;
+  logoutButton.disabled = true;
+  try {
+    const response = await postJson(logoutButton.dataset.url, {});
+    window.location.assign(response.redirect_url);
+  } catch (error) {
+    showAccountMessage(error.message, true);
+    logoutButton.disabled = false;
+  }
 });

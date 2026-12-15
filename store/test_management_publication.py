@@ -62,9 +62,9 @@ class PublicationTests(TestCase):
         self.set_visibility("page", banner, "hide", "hidden")
         self.assertNotContains(self.guest.get(reverse("home")), banner.hero_label)
         self.set_visibility("employee", employee, "hide", Employee.STATUS_HIDDEN)
-        self.assertNotContains(self.guest.get(reverse("team")), employee.name)
+        self.assertEqual(self.guest.get("/team/").status_code, 404)
         self.set_visibility("employee", employee, "show", Employee.STATUS_PUBLISHED)
-        self.assertContains(self.guest.get(reverse("team")), employee.name)
+        self.assertEqual(self.guest.get("/team/").status_code, 404)
 
     def test_field_and_checkout_method_flags(self):
         field = AttributeDefinition.objects.create(name="Publication material", value_type="text", is_filterable=True)

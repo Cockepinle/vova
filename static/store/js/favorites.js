@@ -115,8 +115,8 @@ let favoriteActionPending = false;
 async function toggleFavorite(productId, button) {
   if (!productId || favoriteActionPending) return;
 
-  if (!window.isAuthenticated && typeof window.openAccountDrawer === "function") {
-    window.openAccountDrawer("Войдите или зарегистрируйтесь, чтобы добавить товар в избранное.");
+  if (!window.isAuthenticated && typeof window.openStoreLogin === "function") {
+    window.openStoreLogin("Войдите или зарегистрируйтесь, чтобы добавить товар в избранное.");
     return;
   }
 
@@ -160,17 +160,12 @@ document.addEventListener("click", (event) => {
   const quantityButton = event.target.closest(".favorite-quantity .quantity-minus, .favorite-quantity .quantity-plus");
 
   if (event.target.closest(".js-favorites-open")) {
-    if (!window.isAuthenticated && typeof window.openAccountDrawer === "function") {
-      window.openAccountDrawer("Войдите или зарегистрируйтесь, чтобы открыть избранное.");
+    if (!window.isAuthenticated && typeof window.openStoreLogin === "function") {
+      window.openStoreLogin("Войдите или зарегистрируйтесь, чтобы открыть избранное.");
       return;
     }
 
     openStoreSideDrawer(document.querySelector(".favorites-drawer"));
-    return;
-  }
-
-  if (event.target.closest(".js-account-open")) {
-    openAccountDrawer();
     return;
   }
 

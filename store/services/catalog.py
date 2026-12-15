@@ -531,6 +531,7 @@ def sort_products(products, sort, request=None):
             key=lambda product: (
                 resolve_product_price(product, user, individual_prices) * (-1 if reverse_order else 1),
                 product.name.casefold(),
+                product.pk,
             ),
         )
 
@@ -549,4 +550,4 @@ def sort_products(products, sort, request=None):
         "newest": ("-created_at", "name"),
         "default": ("name",),
     }
-    return products.order_by(*ordering.get(sort, ordering["default"]))
+    return products.order_by(*ordering.get(sort, ordering["default"]), "pk")

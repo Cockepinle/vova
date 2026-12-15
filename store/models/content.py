@@ -1,4 +1,5 @@
 from decimal import Decimal, localcontext
+from urllib.parse import urlsplit
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
@@ -166,7 +167,6 @@ class PageContent(models.Model):
     PAGE_CHOICES = [
         (PAGE_HOME, "Главная"),
         (PAGE_CATALOG, "Каталог"),
-        (PAGE_TEAM, "Команда"),
         (PAGE_CONTACTS, "Контакты"),
         (PAGE_PROMOTIONS, "Акции"),
         ("privacy", "Политика конфиденциальности"),
@@ -409,6 +409,13 @@ class SiteLink(models.Model):
         ordering = ["location", "sort_order", "pk"]
         verbose_name = "Ссылка сайта"
         verbose_name_plural = "Ссылки сайта"
+
+    @staticmethod
+    def targets_retired_team(url):
+        try:
+            return urlsplit(url).path.strip("/").casefold() == "team"
+        except ValueError:
+            return False
 
     def __str__(self):
         return self.label

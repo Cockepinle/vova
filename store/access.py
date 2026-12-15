@@ -84,7 +84,7 @@ def can_preview_builder(request):
         return match.kwargs.get("slug") in {"privacy", "offer"} and has_section_access(request.user, "legal")
     if match.url_name == "custom_page":
         return request.GET.get("preview") == "1"
-    return match.url_name in {"home", "catalog", "team", "contacts", "promotions"}
+    return match.url_name in {"storefront", "home", "catalog", "contacts", "promotions"}
 
 
 def preview_page_blocks(request, page):

@@ -1,0 +1,170 @@
+{% load static %}
+{% load store_extras %}
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    {% include "store/partials/theme.html" %}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    {% include "store/partials/seo.html" %}
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=52">
+    <link rel="stylesheet" href="{% static 'store/css/pages.css' %}?v=36">
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=66">
+    <link rel="stylesheet" href="{% static 'store/css/account.css' %}">
+  </head>
+  <body>
+    {% include "store/partials/header.html" %}
+
+    <main class="account-page{% if not account_user %} account-page-sign-in{% endif %}">
+      <div class="account-page-heading">
+        <h1>{% if account_user %}Личный кабинет{% else %}Вход в личный кабинет{% endif %}</h1>
+        {% if account_user %}<button class="account-logout" type="button" data-url="{% url 'account_logout' %}">Выйти</button>{% endif %}
+      </div>
+      <p class="account-message" role="status" hidden></p>
+      {% if account_user %}
+      <div class="account-page-layout">
+        <section class="account-details">
+          <h2>Регистрационные данные</h2>
+          <div class="account-current">
+            <strong data-profile-value="name">{{ account_user.get_full_name|default:account_user.email|default:account_user.username }}</strong>
+            <span data-profile-value="email">{{ account_user.email }}</span>
+            <span data-profile-value="company" {% if not account_user.customer_profile.company %}hidden{% endif %}>Компания: {{ account_user.customer_profile.company }}</span>
+            <span data-profile-value="phone" {% if not account_user.customer_profile.phone %}hidden{% endif %}>Телефон: {{ account_user.customer_profile.phone }}</span>
+            {% if not account_user.is_staff %}
+              <button class="account-profile-edit" type="button" aria-controls="account-profile-form" aria-expanded="false">Редактировать данные</button>
+            {% endif %}
+          </div>
+          {% if not account_user.is_staff %}
+            <h3>Юридический адрес</h3>
+            <p data-profile-value="legal_address">{{ account_user.customer_profile.legal_address|default:"Не указан" }}</p>
+          {% endif %}
+          {% if not account_user.is_staff %}
+            <form id="account-profile-form" class="account-form account-form-profile" action="{% url 'account_profile' %}" method="post">
+              {% csrf_token %}
+              <label><span>Имя и фамилия</span><input name="name" autocomplete="name" maxlength="301" value="{{ account_user.get_full_name }}"></label>
+              <label><span>Email</span><input name="email" type="email" autocomplete="email" maxlength="150" value="{{ account_user.email }}" required></label>
+              <label><span>Компания</span><input name="company" autocomplete="organization" maxlength="180" value="{{ account_user.customer_profile.company|default:'' }}"></label>
+              <label><span>Телефон</span><input name="phone" type="tel" autocomplete="tel" maxlength="80" value="{{ account_user.customer_profile.phone|default:'' }}"></label>
+              <label><span>Юридический адрес</span><input name="legal_address" autocomplete="off" maxlength="500" value="{{ account_user.customer_profile.legal_address|default:'' }}"></label>
+              <label data-profile-code hidden><span>Код из письма на новый email</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled></label>
+              <div class="account-profile-actions">
+                <button type="submit" class="account-submit">Сохранить</button>
+                <button type="button" class="account-profile-cancel">Отмена</button>
+              </div>
+            </form>
+          {% endif %}
+        </section>
+        <section class="account-orders">
+          <h2>Мои заказы</h2>
+          {% for order in account_orders %}
+            <details class="account-order">
+              <summary>
+                <span><strong>{{ order.number }}</strong><small>{{ order.created_at|date:"d.m.Y H:i" }}</small></span>
+                <span><strong>{{ order.total }} ₽</strong><small>{{ order.get_status_display }}</small></span>
+              </summary>
+              <div class="account-order-body">
+                <p>Оплата: <strong>{% if order.payment_method_name %}{{ order.payment_method_name }}{% elif order.payment_method %}{{ order.payment_method.name }}{% else %}—{% endif %}</strong> · {{ order.get_payment_status_display }}</p>
+                <p>Доставка: <strong>{% if order.delivery_method_name %}{{ order.delivery_method_name }}{% elif order.delivery_method %}{{ order.delivery_method.name }}{% else %}Не указана{% endif %}</strong></p>
+                {% if order.delivery_address %}<p>Адрес получения: {{ order.delivery_address }}</p>{% endif %}
+                {% if order.delivery_handoff_url %}<p><a href="{{ order.delivery_handoff_url }}" target="_blank" rel="noopener noreferrer">Перейти к перевозчику</a></p>{% endif %}
+                {% for item in order.items.all %}
+                  <div class="account-order-item"><span>{{ item.product_name }} × {{ item.quantity }} {{ item.unit }}</span><strong>{{ item.line_total }} ₽</strong></div>
+                {% endfor %}
+                <button class="account-submit account-repeat-order" type="button" data-order-id="{{ order.id }}">Повторить заказ</button>
+              </div>
+            </details>
+          {% empty %}
+            <p class="muted">У вас пока нет заказов.</p>
+          {% endfor %}
+        </section>
+      </div>
+      {% else %}
+      <section class="account-sign-in" aria-label="Вход и регистрация">
+        <div class="account-tabs" role="tablist" aria-label="Личный кабинет">
+          <button class="account-tab is-active" type="button" data-tab="login">Вход</button>
+          <button class="account-tab" type="button" data-tab="register">Регистрация</button>
+        </div>
+
+        <form class="account-form account-form-login is-active">
+          <label>
+            <span>Email</span>
+            <input name="email" type="email" placeholder="info@company.ru">
+          </label>
+          <label>
+            <span>Пароль</span>
+            <input name="password" type="password" placeholder="••••••••">
+          </label>
+          <button class="account-submit" type="submit">Войти</button>
+          <p class="account-link">Забыли пароль? <button class="account-reset-open" type="button">Восстановить</button></p>
+        </form>
+
+        <form class="account-form account-form-reset">
+          <label>
+            <span>Email</span>
+            <input name="email" type="email" placeholder="info@company.ru">
+          </label>
+          <p class="account-warning">
+            Перед восстановлением отключите VPN/прокси, иначе код подтверждения может не прийти на почту.
+          </p>
+          <label class="reset-code-field" hidden>
+            <span>Код из email</span>
+            <input name="code" inputmode="numeric" maxlength="6" placeholder="123456">
+          </label>
+          <label class="reset-password-field" hidden>
+            <span>Новый пароль</span>
+            <input name="password" type="password" placeholder="••••••••">
+          </label>
+          <button class="account-submit" type="submit">Получить код</button>
+          <p class="account-link"><button class="account-back-login" type="button">Вернуться ко входу</button></p>
+        </form>
+
+        <form class="account-form account-form-register">
+          <label>
+            <span>Компания</span>
+            <input name="company" placeholder="ООО «Ваша компания»">
+          </label>
+          <label>
+            <span>Имя</span>
+            <input name="name" placeholder="Имя и фамилия">
+          </label>
+          <label>
+            <span>Email</span>
+            <input name="email" type="email" placeholder="info@company.ru">
+          </label>
+          <p class="account-warning">
+            Перед регистрацией отключите VPN/прокси, иначе код подтверждения может не прийти на почту.
+          </p>
+          <label>
+            <span>Пароль</span>
+            <input name="password" type="password" placeholder="••••••••">
+          </label>
+          <label>
+            <span>Телефон</span>
+            <input name="phone" inputmode="tel" autocomplete="tel" placeholder="+7 (___) ___-__-__">
+          </label>
+          <label class="account-code-field" hidden>
+            <span>Код из email</span>
+            <input name="code" inputmode="numeric" maxlength="6" placeholder="123456">
+          </label>
+          <button class="account-submit" type="submit">Зарегистрироваться</button>
+        </form>
+
+        <div class="account-note">
+          <strong>Корпоративным клиентам:</strong> работаем по договору, постоплате и счёту.
+          Напишите на <a href="mailto:{{ 'b2b@pakline.ru'|public_mail_text }}">{{ 'b2b@pakline.ru'|public_mail_text }}</a>
+        </div>
+      </section>
+      {% endif %}
+    </main>
+    {% include "store/partials/footer.html" %}
+    {% include "store/partials/cart_drawer.html" %}
+    {% include "store/partials/user_drawers.html" %}
+    {% include "store/partials/cookie_modal.html" %}
+    <script>window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};</script>
+    <script src="{% static 'store/js/cart.js' %}?v=51"></script>
+    <script src="{% static 'store/js/account.js' %}?v=12"></script>
+    <script src="{% static 'store/js/favorites.js' %}?v=28"></script>
+    {% include "store/partials/mobile_actions.html" %}
+    <script src="{% static 'store/js/responsive.js' %}?v=49"></script>
+  </body>
+</html>

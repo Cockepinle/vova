@@ -24,6 +24,7 @@ class CustomerProfile(models.Model):
     phone = models.CharField("Телефон", max_length=80, blank=True)
     inn = models.CharField("ИНН", max_length=30, blank=True)
     kpp = models.CharField("КПП", max_length=30, blank=True)
+    legal_address = models.CharField("Юридический адрес", max_length=500, blank=True)
     delivery_addresses = models.JSONField("Адреса доставки", default=list, blank=True)
     status = models.CharField("Статус клиента", max_length=30, default="active")
     comment = models.TextField("Комментарий администратора", blank=True)

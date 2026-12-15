@@ -17,7 +17,7 @@ from django.shortcuts import render, get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from ..data import ADVANTAGES
-from ..models import AttributeDefinition, CartItem, Category, CustomerProfile, CustomerRequest, DeliveryMethod, EmailVerificationCode, Employee, FavoriteItem, Order, OrderItem, PageContent, Payment, PaymentMethod, Product, ProductAttribute, Promotion, SiteSettings
+from ..models import AttributeDefinition, CartItem, Category, CustomerProfile, CustomerRequest, DeliveryMethod, EmailVerificationCode, FavoriteItem, Order, OrderItem, PageContent, Payment, PaymentMethod, Product, ProductAttribute, Promotion, SiteSettings
 from ..deliveries import prepare_delivery_handoff
 from ..payments import PaymentProviderError, create_order_payment, process_webhook
 from ..pricing import individual_price_map, resolve_product_price

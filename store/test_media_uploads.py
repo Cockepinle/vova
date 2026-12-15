@@ -66,7 +66,7 @@ class MediaUploadTests(TestCase):
                 status=Employee.STATUS_PUBLISHED,
             )
             self.assertEqual(employee.display_image_url, prefix + "employees/portrait.png")
-            self.assertContains(self.client.get(reverse("team")), employee.display_image_url)
+            self.assertEqual(self.client.get("/team/").status_code, 404)
             self.assertRedirects(
                 self.client.get("/media/media/categories/cloud-only.png"),
                 prefix + "categories/cloud-only.png", fetch_redirect_response=False,
@@ -238,7 +238,7 @@ class MediaUploadTests(TestCase):
         self.assertEqual(SiteSettings.get_solo().logo_url, media.file.url)
         self.assertEqual(page.hero_url, media.file.url)
         self.assertEqual(page.published_structure[0]["content"]["src"], media.file.url)
-        self.assertContains(self.client.get(reverse("team")), media.file.url)
+        self.assertContains(self.client.get(reverse("management_employee_detail", args=[employee.pk])), media.file.url)
         self.assertContains(self.client.get(reverse("product_detail", args=[product.slug])), media.file.url)
         home = self.client.get(reverse("home"))
         self.assertContains(home, f'<img class="brand-image" src="{media.file.url}"')

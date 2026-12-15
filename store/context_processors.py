@@ -1,3 +1,5 @@
+from django.urls import reverse
+
 from .access import SECTION_PERMISSIONS, can_preview_builder, has_section_access, preview_page_blocks
 from .services.home_content import home_sections
 from .models import Category, PageContent, SiteSettings
@@ -11,7 +13,7 @@ def site_content(request):
     try:
         settings = SiteSettings.get_solo()
         all_pages = list(PageContent.objects.filter(is_visible=True))
-        pages = {item.page: item for item in all_pages if not item.is_custom}
+        pages = {item.page: item for item in all_pages if not item.is_custom and item.page != PageContent.PAGE_TEAM}
         pages.update({f"custom:{item.slug}": item for item in all_pages if item.is_custom and item.slug})
     except Exception:
         settings = None
@@ -35,8 +37,17 @@ def site_content(request):
         pages.setdefault(key, PageContent(page=key))
 
     settings = settings or SiteSettings()
-    links = list(settings.links.filter(is_visible=True)) if settings.pk else []
+    links = []
+    if settings.pk:
+        for link in settings.links.filter(is_visible=True):
+            if link.targets_retired_team(link.url):
+                continue
+            if link.url == "/" or link.url.startswith(("/?", "/#")):
+                link.url = reverse("home") + link.url[1:]
+            links.append(link)
     key = request.resolver_match.url_name if request.resolver_match else "home"
+    if key == "storefront":
+        key = "home"
     if key == "document_page":
         key = request.resolver_match.kwargs.get("slug")
     elif key == "custom_page":

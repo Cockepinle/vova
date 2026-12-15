@@ -1,5 +1,5 @@
 <nav class="store-panel-switcher" aria-label="Переключить панель">
   <button class="js-cart-open" type="button" aria-controls="cart-drawer">Корзина</button>
   <button class="js-favorites-open" type="button" aria-controls="favorites-drawer">Избранное</button>
-  <button class="js-account-open" type="button" aria-controls="account-drawer">Профиль</button>
+  <a class="account-link-control" href="{% if request.user.is_authenticated %}{% url 'account' %}{% else %}{% url 'account_sign_in' %}{% endif %}" aria-label="Профиль" title="Профиль">Профиль</a>
 </nav>

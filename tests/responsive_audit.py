@@ -13,7 +13,7 @@ BASE = os.environ.get('PAKLINE_AUDIT_URL', 'http://127.0.0.1:8765')
 OUT = Path(os.environ.get('PAKLINE_AUDIT_OUTPUT', '/tmp/pakline-audit-results'))
 OUT.mkdir(parents=True, exist_ok=True)
 WIDTHS = [320, 360, 375, 390, 393, 414, 430, 440, 540, 620, 720, 721, 768, 820, 900, 920, 921, 1024, 1100, 1180, 1280, 1440]
-PUBLIC = ['/', '/catalog/', '/team/', '/contacts/', '/documents/privacy/', '/documents/offer/']
+PUBLIC = ['/', '/catalog/', '/contacts/', '/documents/privacy/', '/documents/offer/']
 ADMIN = ['/management/', '/management/products/', '/management/products/new/', '/management/products/1/edit/', '/management/categories/', '/management/categories/new/', '/management/employees/', '/management/employees/new/', '/management/fields/', '/management/fields/new/', '/management/orders/', '/management/requests/', '/management/settings/', '/management/pages/', '/management/pages/new/']
 results, failures, errors = [], [], []
 
@@ -91,9 +91,9 @@ with sync_playwright() as p:
         assert not page.locator('.mobile-actions').is_visible()
         check_layout(page, f'{name} cookies')
         page.keyboard.press('Escape')
-        page.locator('.mobile-actions .js-account-open').click()
+        page.locator('.mobile-actions .account-link-control').click()
         check_layout(page, f'{name} account')
-        page.keyboard.press('Escape')
+        page.go_back()
         page.locator('.mobile-actions .js-favorites-open').click()
         check_layout(page, f'{name} favorites')
         page.keyboard.press('Escape')

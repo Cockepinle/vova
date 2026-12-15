@@ -7,11 +7,12 @@
     {% include "store/partials/theme.html" %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     {% include "store/partials/seo.html" %}
-    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=51">
+    <link rel="stylesheet" href="{% static 'store/css/home.css' %}?v=52">
     <link rel="stylesheet" href="{% static 'store/css/catalog.css' %}?v=64">
-    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=65">
-    <link rel="stylesheet" href="{% static 'store/css/product-cards.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'store/css/responsive.css' %}?v=66">
+    <link rel="stylesheet" href="{% static 'store/css/product-cards.css' %}?v=8">
     <link rel="stylesheet" href="{% static 'store/css/store-selects.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'store/css/catalog-views.css' %}">
     {% if builder_structure %}<link rel="stylesheet" href="{% static 'store/css/page-builder.css' %}?v=5">{% endif %}
   </head>
   <body data-product-image-fallback="{% static 'store/images/no-photo.svg' %}">
@@ -92,26 +93,30 @@
             </details>
           </form>
           {% if catalog_filters %}<button type="button" class="catalog-filter-open" aria-controls="catalog-mobile-filter-panel">Фильтры{% if active_filter_count %}<span class="catalog-filter-count">{{ active_filter_count }}</span>{% endif %}</button>{% endif %}
-          <span class="catalog-result-count">{{ products|length }} товаров</span>
-          <form class="catalog-toolbar-control catalog-toolbar-sort" method="get" action="{% url 'catalog' %}">
-            {% for field in sort_query_fields %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
-            <label>Сортировка
-              <select name="sort" aria-label="Сортировка товаров">
-                <option value="default" {% if selected_sort == 'default' %}selected{% endif %}>По умолчанию</option>
-                <option value="price_asc" {% if selected_sort == 'price_asc' %}selected{% endif %}>Сначала дешевле</option>
-                <option value="price_desc" {% if selected_sort == 'price_desc' %}selected{% endif %}>Сначала дороже</option>
-                <option value="name" {% if selected_sort == 'name' %}selected{% endif %}>Название А–Я</option>
-                <option value="name_desc" {% if selected_sort == 'name_desc' %}selected{% endif %}>Название Я–А</option>
-                <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Сначала новинки</option>
-              </select>
-            </label>
-          </form>
+          <span class="catalog-result-count">{{ product_count }} товаров</span>
+          <div class="catalog-view-tools">
+            <form class="catalog-toolbar-control catalog-toolbar-sort" method="get" action="{% url 'catalog' %}">
+              {% for field in sort_query_fields %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
+              <label>Сортировка
+                <select name="sort" aria-label="Сортировка товаров">
+                  <option value="default" {% if selected_sort == 'default' %}selected{% endif %}>По умолчанию</option>
+                  <option value="price_asc" {% if selected_sort == 'price_asc' %}selected{% endif %}>Сначала дешевле</option>
+                  <option value="price_desc" {% if selected_sort == 'price_desc' %}selected{% endif %}>Сначала дороже</option>
+                  <option value="name" {% if selected_sort == 'name' %}selected{% endif %}>Название А–Я</option>
+                  <option value="name_desc" {% if selected_sort == 'name_desc' %}selected{% endif %}>Название Я–А</option>
+                  <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Сначала новинки</option>
+                </select>
+              </label>
+            </form>
+            {% include "store/partials/catalog_view_switcher.html" %}
+          </div>
         </div>
 
         <div class="catalog-mobile-filters">
           <button type="button" class="catalog-category-open" aria-expanded="false" aria-controls="catalog-mobile-category-tree">Категории</button>
           {% if catalog_filters %}<button type="button" class="catalog-filter-open" aria-controls="catalog-mobile-filter-panel">Фильтры{% if active_filter_count %}<span class="catalog-filter-count">{{ active_filter_count }}</span>{% endif %}</button>{% endif %}
           <button type="button" class="catalog-sort-open" aria-controls="catalog-mobile-sort-panel">Сортировка</button>
+          {% include "store/partials/catalog_view_switcher.html" %}
         </div>
         {% include "store/partials/catalog_mobile_categories.html" %}
         {% if active_filter_tags %}
@@ -212,8 +217,12 @@
           </form>
         </div>
 
-        <div class="catalog-grid" aria-busy="false">
+        <div class="catalog-grid" data-view="standard" aria-busy="false">
           {% include "store/partials/catalog_cards.html" %}
+        </div>
+        <div class="catalog-pagination">
+          <button type="button" data-catalog-more data-next-page="{{ next_page|default:'' }}" {% if not next_page %}hidden{% endif %}>Показать еще</button>
+          <p data-catalog-more-status role="status" hidden></p>
         </div>
         {% endif %}
       </section>
@@ -231,10 +240,10 @@
       window.isAuthenticated = {{ request.user.is_authenticated|yesno:"true,false" }};
       window.initialProductToOpen = "{{ open_product_id|escapejs }}";
     </script>
-    <script src="{% static 'store/js/cart.js' %}?v=50"></script>
-    <script src="{% static 'store/js/account.js' %}?v=11"></script>
-    <script src="{% static 'store/js/catalog.js' %}?v=64"></script>
-    <script src="{% static 'store/js/favorites.js' %}?v=27"></script>
+    <script src="{% static 'store/js/cart.js' %}?v=51"></script>
+    <script src="{% static 'store/js/account.js' %}?v=12"></script>
+    <script src="{% static 'store/js/catalog.js' %}?v=65"></script>
+    <script src="{% static 'store/js/favorites.js' %}?v=28"></script>
     {% include "store/partials/mobile_actions.html" %}
     <script src="{% static 'store/js/responsive.js' %}?v=49"></script>
   </body>

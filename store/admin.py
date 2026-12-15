@@ -321,6 +321,7 @@ class EmailVerificationCodeAdmin(admin.ModelAdmin):
 
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
+    exclude = ("team_hero_label", "team_hero_title", "team_hero_subtitle", "nav_team_label", "nav_team_url")
     list_display = ["site_name", "footer_phone", "footer_email", "updated_at"]
 
 
@@ -339,6 +340,9 @@ class PageContentAdmin(admin.ModelAdmin):
     list_filter = ["page", "is_visible"]
     list_editable = ["is_visible"]
     exclude = ("draft_structure", "published_structure", "draft_design", "published_design")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(page=PageContent.PAGE_TEAM, is_custom=False)
 
     @admin.display(description="Страница")
     def page_name(self, obj):

@@ -5,7 +5,6 @@ import { useCart } from "../../context/CartContext";
 const navItems = [
   { label: "Главная", href: "/" },
   { label: "Каталог", href: "/catalog" },
-  { label: "Команда", href: "/team" },
   { label: "Контакты", href: "/contacts" },
 ];
 

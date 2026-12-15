@@ -3,12 +3,13 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from .models import Category, Product
 
-PAGE_PATHS = {'home':'/', 'catalog':'/catalog/', 'team':'/team/', 'contacts':'/contacts/', 'promotions':'/promotions/', 'privacy':'/documents/privacy/', 'offer':'/documents/offer/'}
+PAGE_PATHS = {'home':'/', 'catalog':'/catalog/', 'contacts':'/contacts/', 'promotions':'/promotions/', 'privacy':'/documents/privacy/', 'offer':'/documents/offer/'}
 PAGE_DEFAULTS = {
+    'account': ('Личный кабинет', ''),
+    'account_sign_in': ('Вход в личный кабинет', ''),
     'catalog_categories': ('Все категории', 'Категории товаров интернет-магазина.'),
     'home': ('Универсальный интернет-магазин', 'Товары для бизнеса и повседневных задач. Каталог, подбор товаров и оформление заказа.'),
     'catalog': ('Каталог упаковочных материалов', 'Упаковочные материалы: категории, цены и характеристики. Выберите товары и оформите заказ.'),
-    'team': ('Наша команда', 'Менеджеры, логисты и специалисты по упаковке. Познакомьтесь с командой и получите помощь в подборе материалов.'),
     'contacts': ('Контакты', 'Телефон, email, адрес и часы работы. Свяжитесь с нами или отправьте запрос на коммерческое предложение.'),
     'promotions': ('Акции', 'Действующие акции и специальные предложения интернет-магазина.'),
     'privacy': ('Политика конфиденциальности', 'Порядок обработки и защиты персональных данных посетителей сайта и покупателей.'),
@@ -31,6 +32,8 @@ def category_seo_defaults(request, settings, name, slug, description):
 def metadata(request, settings, pages, *, page_key=None):
     match = request.resolver_match
     key = page_key or (match.url_name if match else 'home')
+    if key == 'storefront':
+        key = 'home'
     if key == 'document_page':
         key = match.kwargs.get('slug', 'privacy')
     if key in {'product_detail', 'api_products'}:
@@ -48,7 +51,8 @@ def metadata(request, settings, pages, *, page_key=None):
         title = record.title or title
         description = record.meta_description or record.subtitle or description
         canonical_path = reverse("custom_page", args=[record.slug])
-    noindex = not settings.allow_indexing or bool(record and (record.noindex or record.requires_login))
+    noindex = (key in {"account", "account_sign_in"} or not settings.allow_indexing
+               or bool(record and (record.noindex or record.requires_login)))
     if key == 'home' and settings.seo_description:
         description = settings.seo_description
     category = None

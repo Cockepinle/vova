@@ -547,6 +547,30 @@ class CatalogFeaturesTests(TestCase):
                 f'{field_name}: {preserved}; filters={response.context["catalog_filters"]}',
             )
 
+    def test_catalog_batch_uses_same_filter_and_sort_as_initial_grid(self):
+        Product.objects.bulk_create([
+            Product(category=self.leaf, name=f"Партия {index:02}", slug=f"batch-{index:02}",
+                    price=index + 10, stock_quantity=100, status=Product.STATUS_PUBLISHED, is_hit=True)
+            for index in range(26)
+        ])
+        query = {"category": self.leaf.slug, "scope": "category", "q": "Партия",
+                 "price_min": "10", "sort": "price_desc"}
+        catalog_url = reverse("catalog")
+        first = self.client.get(catalog_url, query)
+        self.assertEqual(first.context["product_count"], 26)
+        self.assertEqual(first.context["next_page"], 2)
+        self.assertContains(first, 'class="catalog-card ', count=24)
+        self.assertContains(first, "Партия 25")
+        self.assertNotContains(first, "Партия 00")
+        api = reverse("api_products")
+        second = self.client.get(api, {**query, "cards": "1", "page": "2"}).json()
+        self.assertEqual(second["count"], 26)
+        self.assertIsNone(second["next_page"])
+        self.assertEqual(second["cards_html"].count('class="catalog-card '), 2)
+        self.assertIn("Партия 00", second["cards_html"])
+        self.assertEqual(self.client.get(api, {**query, "cards": "1", "page": "3"}).status_code, 404)
+        self.assertEqual(len(self.client.get(api, query).json()["products"]), 26)
+
     def test_sorting_is_performed_on_server(self):
         cheaper = Product.objects.create(category=self.leaf, name='А дешёвый', price=10, status='published')
         data = self.client.get(reverse('api_products'), {'sort': 'price_asc'}).json()['products']
@@ -1821,7 +1845,7 @@ class CatalogFeaturesTests(TestCase):
         self.assertEqual(self.client.get(product_api).json()["product"]["price"], "96.50")
         storefront = self.client.get(reverse("product_detail", args=[self.product.slug]))
         self.assertContains(storefront, "96.50 ₽")
-        self.assertContains(storefront, old_order.number)
+        self.assertContains(self.client.get(reverse("account")), old_order.number)
         self.client.force_login(self.staff)
         self.assertEqual(self.client.post(detail, {f"individual_price_{self.product.pk}": ""}).status_code, 302)
         self.client.force_login(self.customer)

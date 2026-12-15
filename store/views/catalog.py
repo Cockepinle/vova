@@ -1,10 +1,12 @@
 from urllib.parse import urlencode, urlsplit
 
+from django.core.paginator import InvalidPage, Paginator
 from django.http import Http404
+from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 
-from .common import Category, Employee, JsonResponse, PageContent, Product, Promotion, SiteSettings, apply_common_context, category_filter_context, get_home_stats
+from .common import Category, JsonResponse, PageContent, Product, Promotion, SiteSettings, apply_common_context, category_filter_context, get_home_stats
 from .common import customer_prices, format_price, get_object_or_404, get_store_categories, get_store_products, get_store_products_queryset, product_image_url, product_search, render, require_GET, reverse, safe_site_setting, safe_site_settings, serialize_product
 from .common import settings, sort_products
 from ..access import can_preview_builder, has_section_access, preview_page_blocks
@@ -12,6 +14,9 @@ from ..pricing import resolve_product_price
 from ..services.accounts import get_favorite_ids
 from ..services.cart import get_cart_context
 from ..services.catalog import variant_selectors
+
+CATALOG_PAGE_SIZE = 24
+
 
 @require_GET
 def api_categories(request):
@@ -77,6 +82,13 @@ def catalog_category_tree(categories, selected=None):
     return roots
 
 
+@never_cache
+def storefront(request):
+    if request.user.is_authenticated:
+        return redirect("account")
+    return home(request)
+
+
 def home(request):
     settings = safe_site_settings()
     categories = navigation_categories(get_store_categories())
@@ -105,11 +117,9 @@ def custom_page(request, slug):
         and has_section_access(request.user, "pages")
     )
     if not page.is_visible and not preview:
-        from django.http import Http404
         raise Http404
     if page.requires_login and not request.user.is_authenticated:
-        from django.shortcuts import redirect
-        return redirect("account_login")
+        return redirect("account_sign_in")
 
     context = {
         "categories": get_store_categories(),
@@ -125,20 +135,6 @@ def custom_page(request, slug):
     from ..seo import metadata
     context["seo"] = metadata(request, SiteSettings.get_solo(), {"custom_page": page})
     return render(request, "store/custom_page.html", context)
-
-def team(request):
-    context = {
-        "categories": get_store_categories(),
-        "team": Employee.objects.filter(status=Employee.STATUS_PUBLISHED).order_by("sort_order", "name"),
-        "show_footer_cta": False,
-    }
-    apply_common_context(request, context)
-
-    return render(
-        request,
-        "store/team.html",
-        context,
-    )
 
 def catalog_back_url(request, category):
     path = reverse("catalog")
@@ -213,7 +209,8 @@ def catalog(request, slug=None, categories_only=False):
     else:
         catalog_filters = []
 
-    product_items = [] if slug else [serialize_product(product, request) for product in products]
+    product_page = None if slug else Paginator(products, CATALOG_PAGE_SIZE).page(1)
+    product_items = [serialize_product(product, request) for product in product_page] if product_page else []
     query_names = {
         "q", "category", "scope", "hits", "sort", "price_min",
         "price_max", "availability",
@@ -310,6 +307,8 @@ def catalog(request, slug=None, categories_only=False):
         "category_tiles": category_tiles if not slug and not only_hits and not search_query else [],
         "selected_category": selected,
         "products": product_items,
+        "product_count": product_page.paginator.count if product_page else 0,
+        "next_page": product_page.next_page_number() if product_page and product_page.has_next() else None,
         "detail_product": detail_product,
         "catalog_back_url": catalog_back_url(request, selected) if detail_product else "",
         "detail_data": detail_data,
@@ -454,14 +453,21 @@ def api_products(request):
     from ..seo import metadata
     config = SiteSettings.get_solo()
     pages = {page.page: page for page in PageContent.objects.filter(is_visible=True)}
-    items = [serialize_product(product, request) for product in products]
+    product_page = None
+    if request.GET.get("cards") == "1" and "page" in request.GET:
+        try:
+            product_page = Paginator(products, CATALOG_PAGE_SIZE).page(request.GET["page"])
+        except InvalidPage:
+            return JsonResponse({"error": "Страница каталога недоступна."}, status=404)
+    items = [serialize_product(product, request) for product in (product_page if product_page is not None else products)]
     payload = {
         "seo": metadata(request, config, pages),
         "category_image": selected.display_image_url if selected else "",
         "show_category_heading": bool(selected),
     }
     if request.GET.get("cards") == "1":
-        payload["count"] = len(items)
+        payload["count"] = product_page.paginator.count if product_page is not None else len(items)
+        payload["next_page"] = product_page.next_page_number() if product_page and product_page.has_next() else None
         payload["cards_html"] = render_to_string("store/partials/catalog_cards.html", {
             "products": items,
             "cart_quantities": get_cart_context(request)["cart_quantities"],

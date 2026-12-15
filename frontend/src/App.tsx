@@ -23,7 +23,6 @@ export function App() {
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/catalog/:categoryId" element={<CatalogPage />} />
           <Route path="/product/:productId" element={<ProductPage />} />
-          <Route path="/team" element={<PlaceholderPage title="Команда" />} />
           <Route path="/contacts" element={<PlaceholderPage title="Контакты" />} />
         </Routes>
       </CartProvider>

@@ -158,7 +158,7 @@ svg {
 .header-contact { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .header-contact a:hover { color: var(--blue); }
 
-.header-actions button {
+.header-actions :is(button, .account-link-control) {
   position: relative;
   display: grid;
   width: 24px;
@@ -1905,7 +1905,7 @@ input:focus-visible {
     gap: 14px;
   }
 
-  .header-actions button {
+  .header-actions :is(button, .account-link-control) {
     width: 28px;
     height: 32px;
   }

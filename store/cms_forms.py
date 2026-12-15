@@ -663,9 +663,6 @@ class SiteSettingsForm(ContentValidationMixin, forms.ModelForm):
             "home_hero_subtitle": "Подзаголовок",
             "catalog_title": "Заголовок",
             "catalog_subtitle": "Подзаголовок",
-            "team_hero_label": "Надпись-метка",
-            "team_hero_title": "Заголовок",
-            "team_hero_subtitle": "Подзаголовок",
             "contacts_hero_label": "Надпись-метка",
             "contacts_hero_title": "Заголовок",
             "contacts_form_title": "Заголовок формы",
@@ -740,7 +737,10 @@ class PageContentForm(ContentValidationMixin, forms.ModelForm):
                 if page_id not in excluded:
                     excluded.add(page_id)
                     stack.extend(children.get(page_id, []))
-        self.fields["parent"].queryset = PageContent.objects.exclude(pk__in=excluded).order_by("sort_order", "page")
+        self.fields["parent"].queryset = (
+            PageContent.objects.exclude(pk__in=excluded).exclude(page=PageContent.PAGE_TEAM, is_custom=False)
+            .order_by("sort_order", "page")
+        )
         self.fields["parent"].label_from_instance = lambda page: page.title or page.get_page_display()
         if self.instance.pk:
             self.fields["sort_order"].initial = self.instance.sort_order
@@ -1279,6 +1279,12 @@ class DynamicProductFieldsForm(forms.Form):
 
 
 class SiteLinkForm(ContentValidationMixin, forms.ModelForm):
+    def clean_url(self):
+        url = self.cleaned_data["url"]
+        if SiteLink.targets_retired_team(url):
+            raise forms.ValidationError("Публичная страница «Команда» удалена.")
+        return url
+
     class Meta:
         model = SiteLink
         fields = ["location", "label", "url", "sort_order", "is_visible"]

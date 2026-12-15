@@ -63,7 +63,10 @@ def record_visibility(request, kind, record_id):
             return JsonResponse({"error": "Укажите, опубликовать или скрыть запись."}, status=400)
         return HttpResponseBadRequest()
     model, field, route = sections[kind]
-    record = model.objects.select_for_update().filter(pk=record_id).first()
+    records = model.objects.select_for_update().filter(pk=record_id)
+    if kind == "page":
+        records = records.exclude(page=PageContent.PAGE_TEAM, is_custom=False)
+    record = records.first()
     if record is None:
         if wants_json:
             return JsonResponse({"error": "Запись больше недоступна."}, status=404)

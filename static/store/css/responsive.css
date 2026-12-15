@@ -58,7 +58,7 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
 @media (width > 720px) and ((width > 960px) or (height > 480px) or (not (pointer: coarse))) and (max-width: 1100px) {
   .header-inner { gap: 16px; padding-inline: 20px; grid-template-columns: auto 1fr auto; }
   .main-nav { gap: 14px; }
-  .team-page, .contacts-page { padding-inline: 24px; }
+  .contacts-page { padding-inline: 24px; }
 }
 @media (max-width: 380px) {
   .header-inner { grid-template-columns: minmax(68px, 82px) minmax(0,1fr); gap: 8px; padding-inline: 8px; }
@@ -91,7 +91,7 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
   .mobile-action-button svg { width: 21px; height: 21px; flex: 0 0 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
   .mobile-action-button:hover, .mobile-action-button:focus-visible { color: var(--blue); }
   .mobile-action-button .favorite-count, .mobile-action-button [data-cart-count] { position: absolute; top: 3px; left: 50%; margin-left: 8px; min-width: 16px; height: 16px; padding: 1px 4px; border-radius: 9px; background: var(--action); color: #fff; font-size: 9px; line-height: 14px; text-align: center; }
-  .mobile-action-button.is-active { color: var(--blue); }
+  .mobile-action-button:is(.is-active, [aria-current="page"]) { color: var(--blue); }
   body.store-panel-only-open .mobile-actions a.is-active { color: var(--ink); }
   .mobile-actions .js-cart-open { padding-top: 12px; }
   .mobile-actions [data-cart-count] {
@@ -482,7 +482,10 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
     order: 3;
     padding-bottom: 8px;
   }
-  .store-panel-switcher button {
+  .store-panel-switcher :is(button, .account-link-control) {
+    display: grid;
+    place-items: center;
+    text-decoration: none;
     min-width: 0;
     min-height: 34px;
     flex: 1 1 0;
@@ -498,7 +501,6 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
   .side-drawer .drawer-header { width: 100%; }
   .favorite-items { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
   .favorites-drawer .drawer-empty { min-height: 100%; }
-  .side-drawer .account-panel { display: block; }
   body.store-drawer-docked { padding-inline-end: var(--store-panel-width); }
   body.store-drawer-docked > .site-header { margin-inline-end: calc(-1 * var(--store-panel-width)); }
   body.store-drawer-docked .catalog-toolbar-row { flex-wrap: wrap; }
@@ -647,13 +649,13 @@ body.overlay-active:not(.store-drawer-open) .mobile-actions, body.keyboard-open 
 }
 
 /* Shared storefront shapes, using the same tokens as forms and CMS. */
-.advantage-card, .team-card, .document-card, .work-cta, .b2b-box,
+.advantage-card, .document-card, .work-cta, .b2b-box,
 .search-box, .catalog-topline select, .catalog-sidebar a, .catalog-mobile-filters a,
 .primary-cta, .secondary-cta, .footer-cta a, .work-cta a, .b2b-box a,
 .hit-badge, .modal-thumb, .cookie-option, .account-note, .quantity-control {
   border-radius: var(--radius-control);
 }
-.advantage-card, .team-card, .document-card, .work-cta, .b2b-box {
+.advantage-card, .document-card, .work-cta, .b2b-box {
   border-radius: var(--radius-card); overflow: hidden;
 }
 .modal-thumb { overflow: hidden; }

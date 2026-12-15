@@ -172,7 +172,7 @@ class PageBuilderTests(TestCase):
                 self.home.refresh_from_db()
                 self.client.post(editor, {"action": "publish", "version": self.home.updated_at.isoformat()})
             page = self.client.get(reverse("home"))
-            self.assertContains(page, 'id="account-drawer"', count=1)
+            self.assertNotContains(page, 'id="account-drawer"')
             self.assertContains(page, 'id="catalog"', count=1)
             self.assertContains(page, 'href="/contacts/#request-form"')
             self.assertContains(page, "Старый блок")
@@ -180,7 +180,7 @@ class PageBuilderTests(TestCase):
                 self.assertNotContains(page, unsafe)
 
     def test_store_page_templates_keep_standard_content_with_legacy_builder_design(self):
-        for key, route in (("home", "home"), ("catalog", "catalog"), ("team", "team"),
+        for key, route in (("home", "home"), ("catalog", "catalog"),
                            ("contacts", "contacts"), ("promotions", "promotions")):
             with self.subTest(page=key):
                 PageContent.objects.update_or_create(page=key, defaults={
@@ -190,8 +190,9 @@ class PageBuilderTests(TestCase):
                 markup = self.client.get(reverse(route)).content.decode()
                 self.assertEqual(markup.count('data-content-slot="supplemental"'), 1)
                 self.assertLess(markup.index("</main>"), markup.index("Дополнение"))
-                for marker in ('class="main-nav"', 'id="cart-drawer"', 'id="account-drawer"'):
+                for marker in ('class="main-nav"', 'id="cart-drawer"'):
                     self.assertEqual(markup.count(marker), 1)
+                self.assertNotIn('id="account-drawer"', markup)
 
     def test_html_and_links_are_sanitized_before_storage_and_rendering(self):
         structure = sanitize_builder_structure(

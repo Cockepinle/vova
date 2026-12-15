@@ -1,7 +1,7 @@
 {% load store_extras %}
     <header class="site-header">
       <div class="header-inner{% if request.resolver_match.url_name == 'catalog' %} has-mobile-search{% endif %}">
-        <a class="brand" href="/">
+        <a class="brand" href="{% url 'home' %}">
           {% if site_settings.logo_url %}<img class="brand-image" src="{{ site_settings.logo_url }}" alt="{{ site_settings.logo_alt|default:'Логотип' }}">{% else %}<span class="brand-mark">{{ site_settings.logo_text|default:"PL" }}</span>{% endif %}
           <span class="brand-name">{{ site_settings.site_name|default:"PakLine" }}</span>
         </a>
@@ -17,7 +17,7 @@
 
         <nav class="main-nav" aria-label="Главная навигация">
       <button class="mobile-nav-close" type="button" aria-label="Закрыть меню">×</button>
-{% for link in header_links %}<a href="{{ link.url }}" {% if request.path == link.url or link.url == '/catalog/' and request.resolver_match.url_name == 'product_detail' %}class="active" aria-current="page"{% endif %}><span>{{ link.label }}</span></a>{% endfor %}
+{% for link in header_links %}<a href="{{ link.url }}" {% if request.path == link.url or request.resolver_match.url_name == "storefront" and link.url == "/home/" or link.url == '/catalog/' and request.resolver_match.url_name == 'product_detail' %}class="active" aria-current="page"{% endif %}><span>{{ link.label }}</span></a>{% endfor %}
         <a href="{% url 'promotions' %}" {% if request.resolver_match.url_name == 'promotions' or request.resolver_match.url_name == 'promotion_detail' %}class="active" aria-current="page"{% endif %}><span>Акции</span></a>
         {% if site_settings.show_header_cta %}<a class="mobile-nav-cta" href="{{ site_settings.cta_url }}">{{ site_settings.cta_label }}</a>{% endif %}
         {% if site_settings.show_header_contacts %}<span class="mobile-nav-contact"><a href="tel:{{ site_settings.header_phone|default:site_settings.contact_phone|phone_href }}">{{ site_settings.header_phone|default:site_settings.contact_phone }}</a><a href="mailto:{{ site_settings.header_email|default:site_settings.contact_email|public_mail_text }}">{{ site_settings.header_email|default:site_settings.contact_email|public_mail_text }}</a></span>{% endif %}
@@ -25,9 +25,9 @@
 </nav>
 
         {% if site_settings.show_header_contacts %}<div class="header-contact"><a href="tel:{{ site_settings.header_phone|default:site_settings.contact_phone|phone_href }}">{{ site_settings.header_phone|default:site_settings.contact_phone }}</a><a href="mailto:{{ site_settings.header_email|default:site_settings.contact_email|public_mail_text }}">{{ site_settings.header_email|default:site_settings.contact_email|public_mail_text }}</a></div>{% endif %}<div class="header-actions">
-          {% if site_settings.show_header_account %}<button class="js-account-open" type="button" aria-label="Профиль">
+          {% if site_settings.show_header_account %}<a class="account-link-control" href="{% if request.user.is_authenticated %}{% url 'account' %}{% else %}{% url 'account_sign_in' %}{% endif %}" aria-label="Профиль" title="Профиль" {% if request.resolver_match.url_name == "account" or request.resolver_match.url_name == "account_sign_in" %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></svg>
-          </button>
+          </a>
           {% endif %}{% if site_settings.show_header_favorites %}<button class="favorite-header-button js-favorites-open" type="button" aria-label="Избранное">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 0 1 12 6a5 5 0 0 1 7.5 6.6Z"/></svg>
             <span class="favorite-count">{{ favorite_count }}</span>

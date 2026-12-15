@@ -315,10 +315,12 @@ def field_delete(request, field_id):
 @management_required
 def site_settings(request):
     settings = SiteSettings.get_solo()
+    retired_ids = [link.pk for link in settings.links.all() if link.targets_retired_team(link.url)]
+    editable_links = settings.links.exclude(pk__in=retired_ids)
 
     if request.method == "POST":
         form = SiteSettingsForm(request.POST, request.FILES, instance=settings)
-        link_formset = SiteLinkFormSet(request.POST, instance=settings, prefix="links")
+        link_formset = SiteLinkFormSet(request.POST, instance=settings, prefix="links", queryset=editable_links)
         old_logo_name = settings.logo_image.name
         old_logo_storage = settings.logo_image.storage
         if form.is_valid() and link_formset.is_valid():
@@ -340,7 +342,7 @@ def site_settings(request):
         messages.error(request, "Проверьте ошибки в форме.")
     else:
         form = SiteSettingsForm(instance=settings)
-        link_formset = SiteLinkFormSet(instance=settings, prefix="links")
+        link_formset = SiteLinkFormSet(instance=settings, prefix="links", queryset=editable_links)
 
     return render(
         request,
@@ -422,7 +424,8 @@ def media_library(request, form=None, replacement_form=None):
 @management_required
 @management_editor
 def page_content_form(request, page_id=None):
-    page = get_object_or_404(PageContent, pk=page_id) if page_id else None
+    pages = PageContent.objects.exclude(page=PageContent.PAGE_TEAM, is_custom=False)
+    page = get_object_or_404(pages, pk=page_id) if page_id else None
     from .legal import LEGAL_KEYS, LEGAL_PERMISSION, edit_document
 
     if page and not page.is_custom and page.page in LEGAL_KEYS:
@@ -475,16 +478,17 @@ def page_content_list(request):
         from .legal import list_documents
 
         return list_documents(request)
-    pages = list(PageContent.objects.select_related("parent").order_by("sort_order", "page"))
+    pages = list(PageContent.objects.exclude(page=PageContent.PAGE_TEAM, is_custom=False)
+                 .select_related("parent").order_by("sort_order", "page"))
+    page_ids = {page.pk for page in pages}
     children = {}
     for page in pages:
         page.tree_url = (
             f"/pages/{page.slug}/"
             if page.is_custom and page.slug
             else {
-                "home": "/",
+                "home": reverse("home"),
                 "catalog": "/catalog/",
-                "team": "/team/",
                 "contacts": "/contacts/",
                 "promotions": "/promotions/",
                 "privacy": "/documents/privacy/",
@@ -494,7 +498,8 @@ def page_content_list(request):
         page.display_name = page.title or page.get_page_display()
         page.is_protected = not page.is_custom
         page.can_publish = page.is_custom or page.page not in LEGAL_KEYS
-        children.setdefault(page.parent_id, []).append(page)
+        parent_id = page.parent_id if page.parent_id in page_ids else None
+        children.setdefault(parent_id, []).append(page)
 
     def build_tree(parent_id=None, ancestors=frozenset()):
         nodes = []
@@ -549,7 +554,7 @@ def page_content_reorder(request):
         return HttpResponseBadRequest("Некорректные данные порядка страниц.")
 
     page_ids = {page_id for page_id, _, _ in items}
-    existing_ids = set(PageContent.objects.values_list("pk", flat=True))
+    existing_ids = set(PageContent.objects.exclude(page=PageContent.PAGE_TEAM, is_custom=False).values_list("pk", flat=True))
     if len(page_ids) != len(items) or page_ids != existing_ids:
         return HttpResponseBadRequest("Обновите список страниц и повторите изменение.")
 
@@ -797,7 +802,7 @@ def _publishable_blocks(page, structure, design):
 def _page_preview_url(page):
     if page.is_custom and page.slug:
         return reverse("custom_page", args=[page.slug]) + "?preview=1"
-    return {"home": "/", "catalog": "/catalog/", "team": "/team/", "contacts": "/contacts/",
+    return {"home": reverse("home"), "catalog": "/catalog/", "contacts": "/contacts/",
             "promotions": "/promotions/", "privacy": "/documents/privacy/",
             "offer": "/documents/offer/"}.get(page.page, "")
 
